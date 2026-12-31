@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06131c">
+  <title>J.A.R.V.I.S. — Command Center</title>
+  <link rel="stylesheet" href="styles/base.css?v=18">
+  <link rel="stylesheet" href="styles/command-center.css?v=18">
+  <link rel="stylesheet" href="styles/panels.css?v=18">
+  <link rel="stylesheet" href="styles/animations.css?v=18">
+  <link rel="stylesheet" href="styles/holo.css?v=18">
+</head>
+<body>
+  <script src="src/native-voice.js"></script>
+  <div id="boot" role="status"><div class="boot-core"><i></i><i></i><i></i></div><b>J.A.R.V.I.S.</b><span id="bootText">Opening dimensional gate</span><button id="bootSkip" type="button">Skip</button></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="brand-mark">J</span><div><b>J.A.R.V.I.S.</b><small>COMMAND SYSTEM</small></div></div>
+      <nav id="mainNav" aria-label="Main navigation">
+        <button class="nav-item active" data-panel="overview">◈ <span>Overview</span></button>
+        <button class="nav-item" data-panel="aicore">✦ <span>AI Core</span></button>
+        <button class="nav-item" data-panel="conversation">⌁ <span>Conversation</span></button>
+        <button class="nav-item" data-panel="memory">▤ <span>Memory</span></button>
+        <button class="nav-item" data-panel="vision">◎ <span>Vision</span></button>
+        <button class="nav-item" data-panel="mission">⌘ <span>Mission Control</span></button>
+        <button class="nav-item" data-panel="robotics">⬡ <span>Robotics</span></button>
+        <button class="nav-item" data-panel="lab">⌬ <span>Engineering Lab</span></button>
+        <button class="nav-item" data-panel="settings">☷ <span>Settings</span></button>
+        <button class="nav-item" data-panel="system">⚙ <span>System</span></button>
+      </nav>
+      <div class="sidebar-foot"><span class="status-dot"></span><span id="sidebarStatus">LOCAL CORE READY</span></div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="menu-button" id="menuButton" aria-label="Toggle navigation">☰</button>
+        <div><div class="eyebrow">PERSONAL INTELLIGENCE PLATFORM</div><h1 id="pageTitle">Command Overview</h1></div>
+        <div class="top-meta"><span class="live-dot"></span><span class="top-live-label">SYSTEM LIVE</span><span id="clock">--:--:--</span><span class="top-date" id="dateLabel">---</span><button class="immersive-button" id="immersiveButton" type="button" title="Toggle immersive view">⛶</button></div>
+      </header>
+
+      <section class="panel active-panel" id="panel-overview">
+        <div class="hero-grid">
+          <article class="core-card glass">
+            <div class="section-kicker">CENTRAL INTELLIGENCE CORE</div>
+            <div class="core-stage">
+              <div class="hud-grid"></div>
+              <div class="hud-crosshair"></div>
+              <div class="orbit-label label-a">NEURAL CORE <b>ACTIVE</b></div>
+              <div class="orbit-label label-b">FPS <b id="fpsValue">--</b></div>
+              <div class="orbit-label label-c">ENERGY <b>STABLE</b></div>
+              <div class="core-fallback" id="coreFallback"><div class="core-orb"><span>J</span></div></div>
+              <canvas id="coreCanvas" aria-label="Animated 3D JARVIS core"></canvas>
+              <div class="core-label"><b>J.A.R.V.I.S.</b><span id="coreState">STANDBY · LOCAL MODE</span></div>
+            </div>
+            <div class="core-bottom"><span><i class="tiny-dot"></i> CORE ONLINE</span><span id="threeStatus">3D ENGINE STARTING</span><span class="core-coordinate">X 0.00 · Y 0.00 · Z 0.00</span></div>
+          </article>
+          <article class="quick-card glass">
+            <div class="section-kicker">SYSTEM TELEMETRY</div>
+            <div class="telemetry-list">
+              <div class="telemetry"><span>AI BRAIN</span><b class="state-ok" id="brainStatus">LOCAL READY</b></div>
+              <div class="telemetry"><span>MEMORY</span><b class="state-ok" id="memoryStatus">AVAILABLE</b></div>
+              <div class="telemetry"><span>VOICE</span><b id="voiceStatus">STANDBY</b></div>
+              <div class="telemetry"><span>VISION</span><b>NOT CONNECTED</b></div>
+              <div class="telemetry"><span>ROBOT</span><b>NOT CONNECTED</b></div>
+              <div class="telemetry"><span>CLOUD AI</span><b>NOT CONFIGURED</b></div>
+            </div>
+            <div class="notice"><span>ⓘ</span> M0 runs locally. Cloud AI, camera analysis and robot control are not connected.</div>
+            <div class="telemetry-foot"><span class="pulse-ring"></span><span>NEURAL LINK</span><b>SECURE LOCAL SESSION</b></div>
+          </article>
+        </div>
+
+        <div class="section-heading"><div><div class="section-kicker">INTERACTION LAYER</div><h2>Command interface</h2></div><span class="muted">TEXT · VOICE · LOCAL</span></div>
+        <article class="command-card glass">
+          <div class="chat-feed" id="chatFeed" aria-live="polite">
+            <div class="message assistant"><div class="message-tag">J.A.R.V.I.S.</div><p>Systems initialized. Hello! Namaste. I am ready for local commands.</p></div>
+          </div>
+          <form class="command-form" id="commandForm">
+            <input id="commandInput" autocomplete="off" maxlength="500" placeholder="Type a command… / Koi command likhiye" aria-label="Command input">
+            <button class="icon-button voice-button" type="button" id="voiceButton" title="Start voice input" aria-label="Start voice input">🎙</button>
+            <button class="send-button" type="submit">SEND ↗</button>
+          </form>
+          <div class="command-hints"><span>TRY:</span><button data-command="Hello JARVIS">Hello</button><button data-command="What can you do?">Capabilities</button><button data-command="What time is it?">Time</button><button data-command="Open memory">Memory</button><button data-command="System status">System status</button></div>
+        </article>
+
+        <div class="metric-grid">
+          <article class="metric glass"><span>ACTIVE MODULES</span><b>3 / 8</b><small>Core · UI · Memory</small></article>
+          <article class="metric glass"><span>EXECUTION MODE</span><b>LOCAL</b><small>No cloud connection</small></article>
+          <article class="metric glass"><span>ROBOT LINK</span><b>OFFLINE</b><small>Hardware phase pending</small></article>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-conversation">
+        <div class="section-kicker">INTERACTION LOG</div><h2>Conversation</h2>
+        <p class="muted">Your current local conversation appears on the Overview panel. Use the command interface to interact.</p>
+        <button class="outline-button" data-go="overview">GO TO COMMAND INTERFACE</button>
+      </section>
+
+      <section class="panel" id="panel-memory">
+        <div class="section-kicker">LOCAL STORAGE</div><h2>Memory vault</h2>
+        <p class="muted">M0 stores only this demo's recent conversation in this browser on this device.</p>
+        <div class="memory-toolbar"><span id="memoryCount">0 saved messages</span><button class="outline-button danger" id="clearMemory">CLEAR LOCAL MEMORY</button></div>
+        <div id="memoryList" class="memory-list"><div class="empty-state">No saved messages yet.</div></div>
+      </section>
+
+      <section class="panel" id="panel-vision">
+        <div class="section-kicker">PERCEPTION MODULE</div><h2>Vision system</h2>
+        <div class="placeholder-card"><div class="placeholder-icon">◎</div><h3>Camera module not enabled in M0</h3><p>Vision will be added in a later milestone with explicit camera permission, a visible preview and a clear stop control.</p></div>
+      </section>
+
+      <section class="panel" id="panel-mission">
+        <div class="section-kicker">TASK MANAGEMENT</div><h2>Mission control</h2>
+        <div class="mission-list"><div><b>01</b><span>Build command center foundation</span><em class="state-ok">M0 ACTIVE</em></div><div><b>02</b><span>Integrate intelligence and memory</span><em>PLANNED</em></div><div><b>03</b><span>Add voice and perception</span><em>PLANNED</em></div><div><b>04</b><span>Connect supervised robotics</span><em>PLANNED</em></div></div>
+      </section>
+
+      <section class="panel" id="panel-robotics">
+        <div class="section-kicker">PHYSICAL INTELLIGENCE</div><h2>Robotics bay</h2>
+        <div class="placeholder-card"><div class="placeholder-icon">⬡</div><h3>No robot connected</h3><p>Robot communication is intentionally disabled in M0. Future firmware will include a hardware stop, speed limits and local safety checks.</p></div>
+      </section>
+
+      <section class="panel" id="panel-system">
+        <div class="section-kicker">PLATFORM DIAGNOSTICS</div><h2>System status</h2>
+        <div class="system-table">
+          <div><span>Application</span><b>JARVIS M0 · V0.1</b></div>
+          <div><span>Execution</span><b>Browser local</b></div>
+          <div><span>3D renderer</span><b id="system3D">Loading…</b></div>
+          <div><span>Local memory</span><b>Browser storage</b></div>
+          <div><span>Cloud service</span><b>Not configured</b></div>
+          <div><span>Robot controller</span><b>Not connected</b></div>
+          <div><span>Language mode</span><b>Hindi + English (basic)</b></div>
+        </div>
+        <p class="muted small">No microphone or camera is accessed until you explicitly activate a supported control.</p>
+      </section>
+      <section class="panel" id="panel-aicore"><h2>AI core</h2><p class="muted">The brain is a local rule-based demo. No cloud reasoning model is connected.</p><div class="system-table"><div><span>Saved messages</span><b id="coreMessages">0</b></div><div><span>Render quality</span><b id="coreQuality">--</b></div></div><p></p><button class="outline-button" id="pulseCore">Pulse the core</button></section>
+      <section class="panel" id="panel-lab"><h2>Engineering lab</h2><p class="muted">Live readings from this browser.</p><canvas id="frameGraph" width="600" height="150" aria-label="Frame time graph"></canvas><div class="system-table" id="labTable"></div></section>
+      <section class="panel" id="panel-settings"><h2>Settings</h2><div class="system-table"><div><span>Reduce motion</span><input type="checkbox" id="motionToggle"></div><div><span>Low power 3D</span><input type="checkbox" id="lowToggle"></div></div><p></p><button class="outline-button" id="replayBoot">Replay boot sequence</button></section>
+      <footer>J.A.R.V.I.S. M0 · CYAN INTELLIGENCE INTERFACE <span>BUILT FOR CONTROL. DESIGNED FOR CLARITY.</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script>
+  (function(){var err='';function $(i){return document.getElementById(i)}
+  function done(){$('boot').classList.add('done')}
+  $('bootSkip').onclick=done;
+  addEventListener('error',function(e){err=(e.message||('Could not load '+(e.target.src||'a file')))},true);
+  setTimeout(function(){if(window.jarvisReady)return;done();var t=$('toast');t.textContent='JARVIS scripts did not start. '+err;t.classList.add('show')},6000);})();
+  </script>
+  <script type="module" src="src/app.js?v=18"></script>
+</body>
+</html>
