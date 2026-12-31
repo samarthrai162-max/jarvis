@@ -1,11 +1,44 @@
 package com.jarvis.app
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
-// Global buttons only. It does not read the screen.
+import android.view.accessibility.AccessibilityNodeInfo as Node
+import android.os.Bundle
+// Acts only when the user gives a command. Skips money apps, passwords and risky buttons.
 class ControlService : AccessibilityService() {
   companion object { var live: ControlService? = null }
   override fun onServiceConnected() { live = this }
   override fun onDestroy() { live = null; super.onDestroy() }
   override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
   override fun onInterrupt() {}
+  private val money = Regex("bank|paytm|phonepe|paisa|upi|wallet|mobikwik|bhim", RegexOption.IGNORE_CASE)
+  private val risky = Regex("\\b(pay|send|buy|order|delete|remove|transfer|confirm|bhejo)\\b", RegexOption.IGNORE_CASE)
+  private fun find(n: Node?, ok: (Node) -> Boolean): Node? {
+    if (n == null) return null
+    if (ok(n)) return n
+    for (i in 0 until n.childCount) find(n.getChild(i), ok)?.let { return it }
+    return null
+  }
+  fun ui(action: String, arg: String): String {
+    val root = rootInActiveWindow ?: return "Screen padh nahi paaya."
+    if (money.containsMatchIn(root.packageName?.toString() ?: "")) return "Banking aur payment apps ko main nahi chhoota."
+    return when (action) {
+      "tap" -> {
+        var n = find(root) { it.isVisibleToUser && "${it.text ?: ""} ${it.contentDescription ?: ""}".contains(arg, true) }
+          ?: return "$arg screen par nahi mila."
+        if (risky.containsMatchIn("$arg ${n.text ?: ""} ${n.contentDescription ?: ""}")) return "Ye button aap khud dabaiye."
+        while (!n.isClickable) n = n.parent ?: return "$arg par tap nahi ho saka."
+        if (n.performAction(Node.ACTION_CLICK)) "Tap kar diya." else "Tap nahi ho saka."
+      }
+      "type" -> {
+        val n = find(root) { it.isEditable && it.isVisibleToUser } ?: return "Pehle text box par tap kijiye."
+        if (n.isPassword) return "Password main type nahi karta."
+        val b = Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, arg) }
+        if (n.performAction(Node.ACTION_SET_TEXT, b)) "Likh diya." else "Type nahi ho saka."
+      }
+      else -> {
+        val n = find(root) { it.isScrollable } ?: return "Yahan scroll nahi hota."
+        n.performAction(if (arg == "up") Node.ACTION_SCROLL_BACKWARD else Node.ACTION_SCROLL_FORWARD); "Scroll $arg."
+      }
+    }
+  }
 }

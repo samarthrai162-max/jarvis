@@ -106,3 +106,5 @@ body:after{opacity:.55}
 #warbg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;filter:brightness(.75)}
 #war .wbody,#war .wbtn{text-shadow:0 1px 4px #000}
 #war .wmenu .wbtn{background:#1a0000a6}
+#war .wcore{opacity:0}
+#warbg{filter:none}

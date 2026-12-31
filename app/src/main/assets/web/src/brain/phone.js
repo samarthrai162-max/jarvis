@@ -1,6 +1,11 @@
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch{return d;}};
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const rules=[
+  [/^(?:open )?(.+?) (?:and|aur) search (?:for )?(.+)/,m=>['appsearch',m[1].replace(/ (kholo|open karo)$/,''),m[2].replace(/ karo$/,'')]],
+  [/^(.+?) (?:kholo|open karo) (?:aur )?(.+?) search karo$/,m=>['appsearch',m[1],m[2]]],
+  [/^(?:tap|click)(?: on)? (.+)|^(.+?) par (?:tap|click) karo$/,m=>['tap',m[1]||m[2]]],
+  [/^(?:type|likho) (.+)/,m=>['type',m[1]]],
+  [/^scroll (up|down)/,m=>['scroll',m[1]]],
   [/^(?:open youtube and search|youtube (?:kholo aur|pe|par)|search youtube for)\s+(.+?)(?: search(?: karo)?)?$/,m=>['youtube',m[1]]],
   [/^(?:google|search|search for)\s+(.+)/,m=>['google',m[1]]],
   [/^(?:navigate to|directions to)\s+(.+)|^(.+?) ka rasta/,m=>['maps',m[1]||m[2]]],
@@ -29,7 +34,36 @@ export function phoneCommand(raw){
   }
   return null;
 }
+const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Allowed commands: "open APP and search X", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
+const chat=[];let waiting;
+export function askAI(text,done){
+  if(!window.JarvisNative||!JarvisNative.hasKey?.()||get('jarvis_kill',false))return false;
+  if(waiting){done('Ek second, pichla jawab aa raha hai.');return true;}
+  chat.push({role:'user',parts:[{text}]});while(chat.length>10)chat.shift();
+  waiting=raw=>{waiting=null;try{
+    const d=JSON.parse(raw);if(d.error){chat.pop();return done(`AI se jawab nahi mila (${d.error}). Key aur internet check kijiye.`);}
+    const out=d.candidates[0].content.parts.map(p=>p.text||'').join(''),j=JSON.parse(out);chat.push({role:'model',parts:[{text:out}]});
+    const results=(j.commands||[]).slice(0,3).map((c,i)=>{if(i)return null;return phoneCommand(String(c));}).filter(Boolean);
+    (j.commands||[]).slice(1,3).forEach((c,i)=>setTimeout(()=>phoneCommand(String(c)),(i+1)*2500));
+    done([j.say,...results].filter(Boolean).join(' '));
+  }catch{done('AI ka jawab samajh nahi aaya.');}};
+  JarvisNative.ask(JSON.stringify({systemInstruction:{parts:[{text:SYSTEM}]},contents:chat,generationConfig:{responseMimeType:'application/json'}}));
+  return true;
+}
+window.jarvisAI=raw=>waiting?.(raw);
 export function initPhoneSettings(){
+  if(window.JarvisNative){
+    const card=document.getElementById('panel-settings'),mk=(t,fn)=>{const x=document.createElement('button');x.type='button';x.className='outline-button';x.textContent=t;x.onclick=fn;card.append(x);return x;};
+    const say=t=>{const s=document.getElementById('toast');s.textContent=t;s.classList.add('show');setTimeout(()=>s.classList.remove('show'),4000);};
+    const key=document.createElement('input');key.type='password';key.className='field';key.placeholder='Gemini API key';card.append(key);
+    mk('Save AI key',()=>{JarvisNative.setKey(key.value);key.value='';say(JarvisNative.hasKey()?'AI brain ON.':'Key hata di.');});
+    mk('🎙 Wake word ON',()=>say(JarvisNative.wake(true)));mk('Wake word OFF',()=>say(JarvisNative.wake(false)));
+    window.jarvisWake=()=>{
+      const u=new SpeechSynthesisUtterance('Ji, boliye.');
+      u.onend=()=>{const r=new SpeechRecognition();r.lang=localStorage.getItem('jarvis_m0_lang')||'hi-IN';r.onresult=e=>window.jarvisSend?.(e.results[0][0].transcript);r.start();};
+      speechSynthesis.speak(u);
+    };
+  }
   const box=document.getElementById('panel-settings'),b=document.createElement('button'),log=document.createElement('div');
   b.type='button';b.className='outline-button';
   const show=()=>{b.textContent=get('jarvis_kill',false)?'⛔ Phone control OFF':'✅ Phone control ON';log.textContent=get('jarvis_log',[]).slice(0,10).map(x=>new Date(x.t).toLocaleTimeString()+' — '+x.q).join(' | ')||'Activity log khaali hai.';};

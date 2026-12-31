@@ -1,5 +1,5 @@
 import { featureReply } from '../memory/vault.js?v=18';
-import { phoneCommand } from './phone.js';
+import { phoneCommand, askAI } from './phone.js';
 const KEY='jarvis_m0_messages_v1';
 const nowTime=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 const clean=s=>String(s||'').trim().toLowerCase();
@@ -23,6 +23,6 @@ export function initBrain({onMessage,onMemoryChange}){
   const add=(role,text)=>{const item={role,text,time:Date.now()};messages.push(item);messages=messages.slice(-60);persist();onMessage?.(item);onMemoryChange?.(messages);};
   const renderWelcome=()=>{messages.forEach(item=>onMessage?.(item));onMemoryChange?.(messages);};
   document.addEventListener('jarvis:memory-cleared',()=>{messages=[];});
-  const send=raw=>{const text=String(raw||'').trim();if(!text)return;add('user',text);setTimeout(()=>add('assistant',phoneCommand(text)??featureReply(text)??makeReply(text)),180);};
+  const send=raw=>{const text=String(raw||'').trim();if(!text)return;add('user',text);setTimeout(()=>(()=>{const out=r=>{add('assistant',r);};const local=phoneCommand(text)??featureReply(text);if(local!=null)out(local);else if(!askAI(text,out))out(makeReply(text));})(),180);};
   return {send,renderWelcome,getMessages:()=>messages.slice()};
 }

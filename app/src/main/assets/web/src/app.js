@@ -62,6 +62,7 @@ window.jarvisReady=true;
 const memoryUI=initMemoryUI();
 const brain=initBrain({onMessage:appendMessage,onMemoryChange:memoryUI.render});
 brain.renderWelcome();
+window.jarvisSend=brain.send;
 setTimeout(()=>initConvo({send:brain.send,toast:showToast}));
 initVision({toast:showToast});
 const voice=initVoice({

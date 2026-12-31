@@ -32,10 +32,11 @@ class MainActivity : Activity() {
     bridge = Bridge(this)
     web.addJavascriptInterface(bridge, "JarvisNative")
     web.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
-    val need = arrayOf(P.RECORD_AUDIO, P.CAMERA, P.ACCESS_FINE_LOCATION, P.CALL_PHONE, P.READ_CONTACTS)
+    val need = (arrayOf(P.RECORD_AUDIO, P.CAMERA, P.ACCESS_FINE_LOCATION, P.CALL_PHONE, P.READ_CONTACTS) + (if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(P.POST_NOTIFICATIONS) else arrayOf()))
       .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 1)
   }
+  override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.getBooleanExtra("wake", false)) js("window.jarvisWake&&jarvisWake()") }
   fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
   override fun onDestroy() { bridge.close(); web.destroy(); super.onDestroy() }
 }

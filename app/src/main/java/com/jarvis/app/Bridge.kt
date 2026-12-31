@@ -41,14 +41,16 @@ class Bridge(private val app: MainActivity) {
   @JavascriptInterface fun hush() { voice.stop() }
 
   @JavascriptInterface fun listen(lang: String) = app.runOnUiThread {
+    WakeService.live?.pause()
     ears?.destroy()
     ears = SpeechRecognizer.createSpeechRecognizer(app).apply {
       setRecognitionListener(object : RecognitionListener {
         override fun onResults(b: Bundle) {
+          WakeService.live?.resumeLater()
           val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
           app.js("nativeHeard(${JSONObject.quote(t)})")
         }
-        override fun onError(e: Int) = app.js("nativeHeard('')")
+        override fun onError(e: Int) { WakeService.live?.resumeLater(); app.js("nativeHeard('')") }
         override fun onReadyForSpeech(p: Bundle?) {}
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(v: Float) {}
@@ -62,7 +64,32 @@ class Bridge(private val app: MainActivity) {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang))
     }
   }
-  @JavascriptInterface fun deaf() = app.runOnUiThread { ears?.cancel() }
+  @JavascriptInterface fun deaf() = app.runOnUiThread { ears?.cancel(); WakeService.live?.resumeLater() }
+
+  private val store get() = app.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
+  @JavascriptInterface fun setKey(k: String) = store.edit().putString("key", k.trim()).apply()
+  @JavascriptInterface fun hasKey(): Boolean = !store.getString("key", "").isNullOrEmpty()
+  @JavascriptInterface fun ask(body: String) {
+    val key = store.getString("key", "") ?: ""
+    Thread {
+      val out = try {
+        val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection() as java.net.HttpURLConnection
+        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 40000
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
+        c.outputStream.use { it.write(body.toByteArray()) }
+        if (c.responseCode != 200) JSONObject().put("error", c.responseCode).toString()
+        else c.inputStream.bufferedReader().readText()
+      } catch (e: Exception) { JSONObject().put("error", "network").toString() }
+      app.js("window.jarvisAI&&jarvisAI(${JSONObject.quote(out)})")
+    }.start()
+  }
+  @JavascriptInterface fun wake(on: Boolean): String {
+    val i = Intent(app, WakeService::class.java)
+    if (!on) { app.stopService(i); return "Wake word off." }
+    if (!allowed(P.RECORD_AUDIO)) return "Pehle mic permission dijiye."
+    if (!Settings.canDrawOverlays(app)) return open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${app.packageName}")), "Display over other apps on kijiye, phir dobara dabaiye.")
+    app.startForegroundService(i); return "Wake word on. Boliye Jarvis."
+  }
 
   private fun open(i: Intent, ok: String) = try { app.startActivity(i); ok } catch (e: Exception) { "Ye action is phone par nahi khul paya." }
   private fun allowed(p: String) = app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -78,6 +105,27 @@ class Bridge(private val app: MainActivity) {
   @JavascriptInterface fun act(action: String, arg: String, extra: String): String {
     val q = Uri.encode(arg)
     return when (action) {
+      "tap", "type", "scroll" -> ControlService.live?.ui(action, arg)
+        ?: open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "Accessibility mein JARVIS on kijiye, phir dobara boliye.")
+      "appsearch" -> {
+        val e = Uri.encode(extra)
+        val name = arg.lowercase()
+        val url = mapOf("youtube" to "https://www.youtube.com/results?search_query=$e", "instagram" to "https://www.instagram.com/explore/search/keyword/?q=$e",
+          "spotify" to "spotify:search:$e", "google" to "https://www.google.com/search?q=$e", "chrome" to "https://www.google.com/search?q=$e",
+          "amazon" to "https://www.amazon.in/s?k=$e", "flipkart" to "https://www.flipkart.com/search?q=$e", "maps" to "geo:0,0?q=$e",
+          "play store" to "market://search?q=$e", "twitter" to "https://x.com/search?q=$e", "x" to "https://x.com/search?q=$e",
+          "facebook" to "https://www.facebook.com/search/top?q=$e")[name]
+        if (url != null) open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "$arg par $extra search kar raha hoon.")
+        else {
+          val pm = app.packageManager
+          val hit = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull { it.loadLabel(pm).toString().contains(arg, true) }
+          if (hit == null) "$arg app nahi mili." else {
+            val pkg = hit.activityInfo.packageName
+            try { app.startActivity(Intent(Intent.ACTION_SEARCH).setPackage(pkg).putExtra(SearchManager.QUERY, extra)); "$arg mein search kar raha hoon." }
+            catch (x: Exception) { pm.getLaunchIntentForPackage(pkg)?.let { open(it, "$arg khol diya. Search box par tap karke boliye: type $extra") } ?: "$arg nahi khul payi." }
+          }
+        }
+      }
       "youtube" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q")), "YouTube par $arg search kar raha hoon.")
       "google" -> open(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, arg), "$arg search kar raha hoon.")
       "maps" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q")), "$arg ka rasta khol raha hoon.")
