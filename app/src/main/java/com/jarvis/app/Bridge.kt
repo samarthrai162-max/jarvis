@@ -26,6 +26,7 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
   private val main = Handler(Looper.getMainLooper())
   var onDone: ((String) -> Unit)? = null
   var follow = false
+  @JavascriptInterface fun screen(): String = ControlService.live?.screenText() ?: ""
   @JavascriptInterface fun more() { follow = true }
   @JavascriptInterface fun done(text: String) { main.post { onDone?.invoke(text) } }
   private fun confirm(title: String, body: String, yes: String, run: () -> Unit) = main.post {
@@ -120,6 +121,7 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
     val q = Uri.encode(arg)
     return when (action) {
       "pick", "cut" -> {
+        if (ControlService.live?.whatsappCall(action == "pick") == true) return if (action == "pick") "WhatsApp call utha li." else "WhatsApp call kaat di."
         if (!allowed(P.ANSWER_PHONE_CALLS)) return "Phone permission mein call answer allow kijiye."
         val tm = app.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
         try { @Suppress("DEPRECATION") if (action == "pick") tm.acceptRingingCall() else tm.endCall(); if (action == "pick") "Call utha li." else "Call kaat di." }
@@ -284,7 +286,7 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
         val code = when (arg) { "power" -> 6; "home" -> A.GLOBAL_ACTION_HOME; "back" -> A.GLOBAL_ACTION_BACK; "recents" -> A.GLOBAL_ACTION_RECENTS; "notifications" -> A.GLOBAL_ACTION_NOTIFICATIONS; "lock" -> 8; else -> 9 }
         if (s.performGlobalAction(code)) "Ho gaya." else "Ye Android version isko support nahi karta."
       }
-      else -> "Ye command abhi nahi aati."
+      else -> Extras.run(app, action, arg) { i -> open(i, "ok") == "ok" }
     }
   }
   private fun page(url: String): String {

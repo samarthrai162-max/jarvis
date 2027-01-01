@@ -104,6 +104,30 @@ class ControlService : AccessibilityService() {
       if (box?.performAction(Node.ACTION_SET_TEXT, b) != true) android.widget.Toast.makeText(this, "Search box nahi mila", android.widget.Toast.LENGTH_LONG).show()
     }
   }
+  fun whatsappCall(pick: Boolean): Boolean {
+    val words = if (pick) listOf("Answer", "Accept") else listOf("End call", "Leave call", "Decline", "Hang up")
+    for (w in windows) {
+      val root = w.root ?: continue
+      val pkg = root.packageName?.toString() ?: ""
+      if (!pkg.startsWith("com.whatsapp") && pkg != "com.android.systemui") continue
+      if (pkg == "com.android.systemui" && find(root) { label(it).contains("WhatsApp", true) } == null) continue
+      if (words.any { word -> press(find(root) { it.isVisibleToUser && label(it).contains(word, true) }) }) return true
+    }
+    return false
+  }
+  fun currentApp(): String = rootInActiveWindow?.packageName?.let { p ->
+    try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p.toString(), 0)).toString() } catch (e: Exception) { p.toString() } } ?: "pata nahi"
+  fun screenText(): String {
+    val root = rootInActiveWindow ?: return ""
+    if (money.containsMatchIn(root.packageName?.toString() ?: "")) return ""
+    val out = StringBuilder()
+    fun walk(n: Node?) {
+      if (n == null || out.length > 3000) return
+      if (n.isVisibleToUser && !n.isPassword) n.text?.let { out.append(it).append('\n') }
+      for (i in 0 until n.childCount) walk(n.getChild(i))
+    }
+    walk(root); return out.toString()
+  }
   fun playSpotify() {
     val r = rootInActiveWindow ?: return
     if (r.packageName?.toString() != "com.spotify.music") return
