@@ -85,7 +85,7 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
     Thread {
       val out = try {
         val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection() as java.net.HttpURLConnection
-        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 40000
+        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 6000; c.readTimeout = 12000
         c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
         c.outputStream.use { it.write(body.toByteArray()) }
         if (c.responseCode != 200) JSONObject().put("error", c.responseCode).toString()
@@ -108,6 +108,9 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
   private fun number(who: String): String? {
     if (who.matches(Regex("[+\\d\\s-]{3,}"))) return who
     if (!allowed(P.READ_CONTACTS)) return null
+    // "rishika didi" may be saved as just "rishika"
+    for (name in listOf(who, who.substringBefore(" "))) app.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.NUMBER), "${Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$name%"), null)
+      ?.use { if (it.moveToFirst()) return it.getString(0) }
     app.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.NUMBER), "${Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$who%"), null)
       ?.use { if (it.moveToFirst()) return it.getString(0) }
     return null
@@ -116,6 +119,33 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
   @JavascriptInterface fun act(action: String, arg: String, extra: String): String {
     val q = Uri.encode(arg)
     return when (action) {
+      "pick", "cut" -> {
+        if (!allowed(P.ANSWER_PHONE_CALLS)) return "Phone permission mein call answer allow kijiye."
+        val tm = app.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
+        try { @Suppress("DEPRECATION") if (action == "pick") tm.acceptRingingCall() else tm.endCall(); if (action == "pick") "Call utha li." else "Call kaat di." }
+        catch (e: SecurityException) { "Call control ki permission nahi hai." }
+      }
+      "analyse" -> {
+        val b = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = (app.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val temp = (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10
+        val disk = StatFs(Environment.getDataDirectory().path)
+        val mem = android.app.ActivityManager.MemoryInfo().also { (app.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+        val net = (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).activeNetwork != null
+        "Battery $level percent, $temp degree. Storage ${disk.availableBytes / 1000000000} GB khaali. RAM ${mem.availMem / 1000000} MB free. " +
+          "Internet ${if (net) "on" else "off"}. Accessibility ${if (ControlService.live != null) "on" else "OFF, ise on kijiye"}."
+      }
+      "findphone" -> {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+        val tone = android.media.RingtoneManager.getRingtone(app, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM))
+        tone.audioAttributes = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build()
+        tone.play(); main.postDelayed({ tone.stop() }, 10000); "Main yahan hoon."
+      }
+      "instasearch" -> ControlService.live?.let { s ->
+        val start = app.packageManager.getLaunchIntentForPackage("com.instagram.android") ?: return "Instagram nahi mila."
+        open(start, ""); s.instaSearch(arg); "Instagram par $arg search kar raha hoon."
+      } ?: "Accessibility mein JARVIS on kijiye."
       "wasend" -> {
         var n = number(arg)?.filter { it.isDigit() } ?: return "$arg ka number contacts mein nahi mila."
         if (n.length == 11 && n.startsWith("0")) n = n.drop(1)
@@ -141,7 +171,7 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
       "reels" -> {
         val yt = arg == "youtube"
         val start = app.packageManager.getLaunchIntentForPackage(if (yt) "com.google.android.youtube" else "com.instagram.android") ?: return "App installed nahi hai."
-        open(start, "")
+        if (yt || open(Intent(Intent.ACTION_VIEW, Uri.parse("instagram://reels_home")).setPackage("com.instagram.android"), "ok") != "ok") open(start, "")
         main.postDelayed({ ControlService.live?.tapTab(if (yt) "Shorts" else "Reels", 3) }, 3000)
         if (ControlService.live == null) "App khol di. Reels tab ke liye Accessibility on kijiye." else if (yt) "Shorts khol raha hoon." else "Reels khol raha hoon."
       }
@@ -251,7 +281,7 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
       "settings" -> open(Intent(when (arg) { "wifi" -> Settings.ACTION_WIFI_SETTINGS; "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS; else -> Settings.ACTION_SETTINGS }), "Settings khol raha hoon.")
       "global" -> {
         val s = ControlService.live ?: return open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "Accessibility mein JARVIS on kijiye, phir dobara boliye.")
-        val code = when (arg) { "home" -> A.GLOBAL_ACTION_HOME; "back" -> A.GLOBAL_ACTION_BACK; "recents" -> A.GLOBAL_ACTION_RECENTS; "notifications" -> A.GLOBAL_ACTION_NOTIFICATIONS; "lock" -> 8; else -> 9 }
+        val code = when (arg) { "power" -> 6; "home" -> A.GLOBAL_ACTION_HOME; "back" -> A.GLOBAL_ACTION_BACK; "recents" -> A.GLOBAL_ACTION_RECENTS; "notifications" -> A.GLOBAL_ACTION_NOTIFICATIONS; "lock" -> 8; else -> 9 }
         if (s.performGlobalAction(code)) "Ho gaya." else "Ye Android version isko support nahi karta."
       }
       else -> "Ye command abhi nahi aati."

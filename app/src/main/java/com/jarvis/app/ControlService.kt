@@ -73,7 +73,9 @@ class ControlService : AccessibilityService() {
     var best: Node? = null; var low = -1
     fun walk(n: Node?) {
       if (n == null) return
-      if (n.isVisibleToUser && (n.text?.toString().equals(word, true) || n.contentDescription?.toString().equals(word, true))) {
+      val id = n.viewIdResourceName ?: ""
+      val named = n.text?.toString().equals(word, true) || n.contentDescription?.toString()?.startsWith(word, true) == true || (word == "Reels" && id.endsWith("/clips_tab")) || (word == "Search and explore" && id.endsWith("/search_tab"))
+      if (n.isVisibleToUser && named) {
         val r = android.graphics.Rect(); n.getBoundsInScreen(r); if (r.top > low) { low = r.top; best = n }
       }
       for (i in 0 until n.childCount) walk(n.getChild(i))
@@ -92,6 +94,15 @@ class ControlService : AccessibilityService() {
     performGlobalAction(GLOBAL_ACTION_RECENTS)
     later(1200) { swipe("up") }
     later(2000) { performGlobalAction(GLOBAL_ACTION_HOME) }
+  }
+  fun instaSearch(q: String) {
+    later(3000) { tapTab("Search and explore", 3) }
+    later(5500) { press(rootInActiveWindow?.let { r -> find(r) { it.isVisibleToUser && (it.isEditable || (it.viewIdResourceName ?: "").endsWith("search_edit_text")) } }) }
+    later(7000) {
+      val box = rootInActiveWindow?.let { r -> find(r) { it.isEditable && it.isVisibleToUser } }
+      val b = Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, q) }
+      if (box?.performAction(Node.ACTION_SET_TEXT, b) != true) android.widget.Toast.makeText(this, "Search box nahi mila", android.widget.Toast.LENGTH_LONG).show()
+    }
   }
   fun playSpotify() {
     val r = rootInActiveWindow ?: return

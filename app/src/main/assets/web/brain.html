@@ -4,6 +4,6 @@ import { featureReply } from './src/memory/vault.js';
 window.run=t=>{
   const local=phoneCommand(t)??featureReply(t);
   if(local!=null)JarvisNative.done(local);
-  else if(!askAI(t,r=>{JarvisNative.more();JarvisNative.done(r);}))JarvisNative.done('Ye command samajh nahi aayi. Settings mein AI key daaliye.');
+  else if(!askAI(t,r=>{if(!window.jarvisFail)JarvisNative.more();window.jarvisFail=false;JarvisNative.done(r);}))JarvisNative.done('Ye command samajh nahi aayi. Settings mein AI key daaliye.');
 };
 </script>

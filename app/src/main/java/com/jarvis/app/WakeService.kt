@@ -110,19 +110,23 @@ class WakeService : Service(), RecognitionListener {
   private fun start() {
     val m = model ?: return
     if (mic != null || live == null) return
-    try { mic = SpeechService(Recognizer(m, 16000f, "[\"jarvis\", \"hey jarvis\", \"[unk]\"]"), 16000f).also { it.startListening(this) } }
+    try { mic = SpeechService(Recognizer(m, 16000f, "[\"jarvis\", \"hey jarvis\", \"[unk]\"]").apply { setWords(true) }, 16000f).also { it.startListening(this) } }
     catch (e: Exception) { stopSelf() }
   }
   fun pause() { main.removeCallbacks(again); mic?.stop(); mic?.shutdown(); mic = null }
-  fun resumeLater() { main.removeCallbacks(again); if (orb == null) main.postDelayed(again, 1500) }
+  fun resumeLater() { main.removeCallbacks(again); if (orb == null) main.postDelayed(again, 2500) }
   private fun heard(json: String?) {
-    if (mic == null || json?.contains("jarvis") != true) return
+    if (mic == null || json == null) return
+    // only a finished phrase with a confident "jarvis" wakes it
+    val words = JSONObject(json).optJSONArray("result") ?: return
+    val sure = (0 until words.length()).map { words.getJSONObject(it) }.any { it.optString("word") == "jarvis" && it.optDouble("conf") >= 0.92 }
+    if (!sure || words.length() > 3) return
     if (orb != null) return
     pause(); show()
     say("Haan boliye") { hear() }
   }
   override fun onResult(h: String?) = heard(h)
-  override fun onPartialResult(h: String?) = heard(h)
+  override fun onPartialResult(h: String?) {}
   override fun onFinalResult(h: String?) {}
   override fun onError(e: Exception?) { pause(); resumeLater() }
   override fun onTimeout() {}

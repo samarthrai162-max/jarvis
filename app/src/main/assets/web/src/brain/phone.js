@@ -5,6 +5,16 @@ const NAMES='wi-?fi|mobile data|data|internet|net|bluetooth|hotspot|flight mode|
 const K='(?: (?:kro|karo|kar do|krdo|kardo|do))?';
 const rx=s=>new RegExp(s.replace(/K/g,K));
 const rules=[
+  [/^(?:please )?(?:send |type |write )?(?:a )?(?:whatsapp )?message (.+) to (.+?)(?: (?:on|in) whatsapp)?$/,m=>/^(on|in) whatsapp| (that|saying|ki) /.test(m[1]+" ")||/ (that|saying|ki) /.test(m[2])?null:['wasend',m[2],m[1]]],
+  [/^search (?:for )?(.+) (?:on|in) instagram$|^instagram (?:pe|par) (.+?) search(?: (?:kro|karo))?$|^(?:open )?instagram (?:and|aur) search (?:for )?(.+)/,m=>['instasearch',m[1]||m[2]||m[3]]],
+  [/^(?:call|phone) (?:pick|uthao|utha lo|receive)(?: up)?(?: kro| karo)?$|^(?:pick up|answer)(?: the)? call$/,()=>['pick']],
+  [/^(?:call|phone) (?:cut|kaat|kato|kaato|end|reject)(?: do| kro| karo| kar do)?$|^(?:cut|end|reject)(?: the)? call$/,()=>['cut']],
+  [/analy[sz]e.*phone|phone.*analy[sz]e|phone (?:check|status)|phone ka haal/,()=>['analyse']],
+  [/find my phone|phone (?:dhoondo|dhundo|kahan hai)|where are you/,()=>['findphone']],
+  [/^(?:phone |screen )(?:off|band|lock|sleep)(?: (?:kro|karo|kar do))?$|^(?:lock|sleep) (?:the |my )?(?:phone|screen)(?: (?:kro|karo))?$|^turn off (?:the )?screen$/,()=>['global','lock']],
+  [/^(?:power off|switch off|restart)(?: (?:the |my )?phone)?$/,()=>['global','power']],
+  [/^(?:turn |switch )?(on|off) (dark mode|power saving|do not disturb|auto rotate|nfc|eye comfort)$/,m=>['toggle',m[2],m[1]]],
+  [/^(dark mode|power saving|do not disturb|auto rotate|rotation|nfc|eye comfort) (on|off|chalu|band)(?: (?:kro|karo|kar do))?$/,m=>['toggle',m[1].replace('rotation','auto rotate'),/on|chalu/.test(m[2])?'on':'off']],
   [/^(?:type |send |write )?(?:a )?message (?:on|in) whatsapp to (.+?) (?:that|saying|ki) (.+)/,m=>['wasend',m[1],m[2]]],
   [/^(?:type |send |write )?(?:a )?(?:whatsapp )?message to (.+?)(?: on whatsapp)? (?:that|saying|ki) (.+)/,m=>['wasend',m[1],m[2]]],
   [/^whatsapp (.+?) (?:that|saying|ki) (.+)/,m=>['wasend',m[1],m[2]]],
@@ -71,14 +81,14 @@ export function phoneCommand(raw){
   }
   return null;
 }
-const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Fix speech and spelling mistakes. Allowed commands: "go back", "close app", "mute", "unmute", "lock phone", "connect phone to wifi of NAME", "NAME settings", "play latest video of CHANNEL", "open instagram reels", "swipe up", "wifi on", "data off", "display settings", "volume 40", "brightness up", "open APP and search X", "play X on spotify", "play X on youtube", "send message TEXT to NAME", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
+const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Fix speech and spelling mistakes. Allowed commands: "pick call", "cut call", "analyse phone", "find my phone", "dark mode on", "search X on instagram", "go back", "close app", "mute", "unmute", "lock phone", "connect phone to wifi of NAME", "NAME settings", "play latest video of CHANNEL", "open instagram reels", "swipe up", "wifi on", "data off", "display settings", "volume 40", "brightness up", "open APP and search X", "play X on spotify", "play X on youtube", "send message TEXT to NAME", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
 const chat=[];let waiting;
 export function askAI(text,done){
   if(!window.JarvisNative||!JarvisNative.hasKey?.()||get('jarvis_kill',false))return false;
   if(waiting){done('Ek second, pichla jawab aa raha hai.');return true;}
   chat.push({role:'user',parts:[{text}]});while(chat.length>10)chat.shift();
   waiting=raw=>{waiting=null;try{
-    const d=JSON.parse(raw);if(d.error){chat.pop();return done(`AI se jawab nahi mila (${d.error}). Key aur internet check kijiye.`);}
+    const d=JSON.parse(raw);if(d.error){chat.pop();window.jarvisFail=true;return done(`AI se jawab nahi mila (${d.error}). Key aur internet check kijiye.`);}
     const out=d.candidates[0].content.parts.map(p=>p.text||'').join(''),j=JSON.parse(out);chat.push({role:'model',parts:[{text:out}]});
     const results=(j.commands||[]).slice(0,3).map((c,i)=>{if(i)return null;return phoneCommand(String(c));}).filter(Boolean);
     (j.commands||[]).slice(1,3).forEach((c,i)=>setTimeout(()=>phoneCommand(String(c)),(i+1)*2500));
