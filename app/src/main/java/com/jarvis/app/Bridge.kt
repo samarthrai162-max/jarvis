@@ -22,25 +22,34 @@ import android.webkit.JavascriptInterface
 import org.json.JSONObject
 import java.util.Locale
 
-class Bridge(private val app: MainActivity) {
+class Bridge(private val app: Context, private val js: (String) -> Unit) {
+  private val main = Handler(Looper.getMainLooper())
+  var onDone: ((String) -> Unit)? = null
+  @JavascriptInterface fun done(text: String) { main.post { onDone?.invoke(text) } }
+  private fun confirm(title: String, body: String, yes: String, run: () -> Unit) = main.post {
+    val d = AlertDialog.Builder(android.view.ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_Dialog_Alert))
+      .setTitle(title).setMessage(body).setNegativeButton("Cancel", null).setPositiveButton(yes) { _, _ -> run() }.create()
+    if (app !is android.app.Activity) d.window?.setType(android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+    d.show()
+  }
   private var ears: SpeechRecognizer? = null
   private var ready = false
   private val voice: TextToSpeech = TextToSpeech(app) { ready = it == TextToSpeech.SUCCESS }.apply {
     setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(id: String?) {}
-      override fun onDone(id: String?) = app.js("window.nativeSpoken&&nativeSpoken()")
+      override fun onDone(id: String?) = js("window.nativeSpoken&&nativeSpoken()")
       @Deprecated("Deprecated in Java") override fun onError(id: String?) = onDone(id)
     })
   }
 
   @JavascriptInterface fun speak(text: String, lang: String, pitch: Float, rate: Float) {
-    if (!ready) { app.js("window.nativeSpoken&&nativeSpoken()"); return }
+    if (!ready) { js("window.nativeSpoken&&nativeSpoken()"); return }
     voice.language = Locale.forLanguageTag(lang); voice.setPitch(pitch); voice.setSpeechRate(rate)
     voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "j")
   }
   @JavascriptInterface fun hush() { voice.stop() }
 
-  @JavascriptInterface fun listen(lang: String) = app.runOnUiThread {
+  @JavascriptInterface fun listen(lang: String): Unit { main.post {
     WakeService.live?.pause()
     ears?.destroy()
     ears = SpeechRecognizer.createSpeechRecognizer(app).apply {
@@ -48,9 +57,9 @@ class Bridge(private val app: MainActivity) {
         override fun onResults(b: Bundle) {
           WakeService.live?.resumeLater()
           val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
-          app.js("nativeHeard(${JSONObject.quote(t)})")
+          js("nativeHeard(${JSONObject.quote(t)})")
         }
-        override fun onError(e: Int) { WakeService.live?.resumeLater(); app.js("nativeHeard('')") }
+        override fun onError(e: Int) { WakeService.live?.resumeLater(); js("nativeHeard('')") }
         override fun onReadyForSpeech(p: Bundle?) {}
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(v: Float) {}
@@ -63,8 +72,8 @@ class Bridge(private val app: MainActivity) {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang))
     }
-  }
-  @JavascriptInterface fun deaf() = app.runOnUiThread { ears?.cancel(); WakeService.live?.resumeLater() }
+  } }
+  @JavascriptInterface fun deaf() { main.post { ears?.cancel(); WakeService.live?.resumeLater() } }
 
   private val store get() = app.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
   @JavascriptInterface fun setKey(k: String) = store.edit().putString("key", k.trim()).apply()
@@ -80,7 +89,7 @@ class Bridge(private val app: MainActivity) {
         if (c.responseCode != 200) JSONObject().put("error", c.responseCode).toString()
         else c.inputStream.bufferedReader().readText()
       } catch (e: Exception) { JSONObject().put("error", "network").toString() }
-      app.js("window.jarvisAI&&jarvisAI(${JSONObject.quote(out)})")
+      js("window.jarvisAI&&jarvisAI(${JSONObject.quote(out)})")
     }.start()
   }
   @JavascriptInterface fun wake(on: Boolean): String {
@@ -91,7 +100,7 @@ class Bridge(private val app: MainActivity) {
     app.startForegroundService(i); return "Wake word on. Boliye Jarvis."
   }
 
-  private fun open(i: Intent, ok: String) = try { app.startActivity(i); ok } catch (e: Exception) { "Ye action is phone par nahi khul paya." }
+  private fun open(i: Intent, ok: String) = try { app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ok } catch (e: Exception) { "Ye action is phone par nahi khul paya." }
   private fun allowed(p: String) = app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
   private fun number(who: String): String? {
@@ -105,6 +114,28 @@ class Bridge(private val app: MainActivity) {
   @JavascriptInterface fun act(action: String, arg: String, extra: String): String {
     val q = Uri.encode(arg)
     return when (action) {
+      "wasend" -> {
+        var n = number(arg)?.filter { it.isDigit() } ?: return "$arg ka number contacts mein nahi mila."
+        if (n.length == 11 && n.startsWith("0")) n = n.drop(1)
+        if (n.length == 10) n = "91$n"
+        confirm("$arg ko bhejun?", extra, "Send") {
+          open(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n?text=${Uri.encode(extra)}")), "")
+          main.postDelayed({ ControlService.live?.sendWhatsApp() }, 3500)
+        }
+        if (ControlService.live == null) "Confirm kijiye. Accessibility off hai, isliye Send aapko dabana hoga." else "Screen par confirm kijiye, phir bhej dunga."
+      }
+      "playon" -> {
+        if (arg.contains("youtube", true)) {
+          open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(extra)}")), "")
+          main.postDelayed({ ControlService.live?.playFirst() }, 4500)
+          if (ControlService.live == null) "$extra search kar diya. Apne aap chalane ke liye Accessibility on kijiye." else "YouTube par $extra chala raha hoon."
+        } else {
+          val pm = app.packageManager
+          val pkg = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .firstOrNull { it.loadLabel(pm).toString().contains(arg, true) }?.activityInfo?.packageName ?: return "$arg app nahi mili."
+          open(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(pkg).putExtra(SearchManager.QUERY, extra), "$arg par $extra chala raha hoon.")
+        }
+      }
       "tap", "type", "scroll" -> ControlService.live?.ui(action, arg)
         ?: open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "Accessibility mein JARVIS on kijiye, phir dobara boliye.")
       "appsearch" -> {
@@ -121,7 +152,7 @@ class Bridge(private val app: MainActivity) {
           val hit = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).firstOrNull { it.loadLabel(pm).toString().contains(arg, true) }
           if (hit == null) "$arg app nahi mili." else {
             val pkg = hit.activityInfo.packageName
-            try { app.startActivity(Intent(Intent.ACTION_SEARCH).setPackage(pkg).putExtra(SearchManager.QUERY, extra)); "$arg mein search kar raha hoon." }
+            try { app.startActivity(Intent(Intent.ACTION_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setPackage(pkg).putExtra(SearchManager.QUERY, extra)); "$arg mein search kar raha hoon." }
             catch (x: Exception) { pm.getLaunchIntentForPackage(pkg)?.let { open(it, "$arg khol diya. Search box par tap karke boliye: type $extra") } ?: "$arg nahi khul payi." }
           }
         }
@@ -139,10 +170,7 @@ class Bridge(private val app: MainActivity) {
       }
       "call" -> {
         val n = number(arg) ?: return "$arg ka number nahi mila."
-        app.runOnUiThread {
-          AlertDialog.Builder(app).setTitle("Call $arg?").setMessage(n).setNegativeButton("Cancel", null)
-            .setPositiveButton("Call") { _, _ -> open(Intent(if (allowed(P.CALL_PHONE)) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(n)}")), "") }.show()
-        }
+        confirm("Call $arg?", n, "Call") { open(Intent(if (allowed(P.CALL_PHONE)) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(n)}")), "") }
         "Screen par confirm kijiye."
       }
       "sms" -> open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(number(arg) ?: "")}")).putExtra("sms_body", extra), "Message draft ready hai, bhejna aapke haath mein.")

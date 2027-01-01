@@ -29,7 +29,7 @@ class MainActivity : Activity() {
       override fun onPermissionRequest(r: PermissionRequest) = runOnUiThread { r.grant(r.resources) }
       override fun onGeolocationPermissionsShowPrompt(o: String, c: GeolocationPermissions.Callback) = c.invoke(o, true, false)
     }
-    bridge = Bridge(this)
+    bridge = Bridge(this) { js(it) }
     web.addJavascriptInterface(bridge, "JarvisNative")
     web.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
     val need = (arrayOf(P.RECORD_AUDIO, P.CAMERA, P.ACCESS_FINE_LOCATION, P.CALL_PHONE, P.READ_CONTACTS) + (if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(P.POST_NOTIFICATIONS) else arrayOf()))

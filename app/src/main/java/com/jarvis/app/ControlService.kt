@@ -18,6 +18,20 @@ class ControlService : AccessibilityService() {
     for (i in 0 until n.childCount) find(n.getChild(i), ok)?.let { return it }
     return null
   }
+  // called only after the user pressed Send in JARVIS's own confirm box
+  fun sendWhatsApp() {
+    val root = rootInActiveWindow ?: return
+    if (root.packageName?.toString()?.startsWith("com.whatsapp") != true) return
+    find(root) { it.isClickable && (it.viewIdResourceName?.endsWith(":id/send") == true || it.contentDescription?.toString() == "Send") }
+      ?.performAction(Node.ACTION_CLICK)
+  }
+  fun playFirst() {
+    val root = rootInActiveWindow ?: return
+    if (root.packageName?.toString() != "com.google.android.youtube") return
+    var n = find(root) { val d = it.contentDescription?.toString() ?: ""; (d.contains("views", true) || d.contains("play video", true)) && !d.contains("Sponsored", true) } ?: return
+    while (!n.isClickable) n = n.parent ?: return
+    n.performAction(Node.ACTION_CLICK)
+  }
   fun ui(action: String, arg: String): String {
     val root = rootInActiveWindow ?: return "Screen padh nahi paaya."
     if (money.containsMatchIn(root.packageName?.toString() ?: "")) return "Banking aur payment apps ko main nahi chhoota."

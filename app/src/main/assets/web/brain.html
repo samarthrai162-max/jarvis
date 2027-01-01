@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import { phoneCommand, askAI } from './src/brain/phone.js';
+import { featureReply } from './src/memory/vault.js';
+window.run=t=>{
+  const local=phoneCommand(t)??featureReply(t);
+  if(local!=null)JarvisNative.done(local);
+  else if(!askAI(t,r=>JarvisNative.done(r)))JarvisNative.done('Ye command samajh nahi aayi. Settings mein AI key daaliye.');
+};
+</script>

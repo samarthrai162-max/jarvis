@@ -1,6 +1,14 @@
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch{return d;}};
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const rules=[
+  [/^(?:open )?whatsapp (?:and |aur )?(?:send|bhejo)(?: a)?(?: message)? (.+) to (.+)/,m=>['wasend',m[2],m[1]]],
+  [/^send(?: a)?(?: whatsapp)? message (.+) to (.+?)(?: on whatsapp)?$/,m=>['wasend',m[2],m[1]]],
+  [/^(.+?) ko (?:whatsapp (?:par |pe )?)?(?:message )?(?:bhejo|send karo) (.+)/,m=>['wasend',m[1],m[2]]],
+  [/^(?:open )?(spotify|youtube|youtube music) (?:and |aur )?(?:play|chalao|bajao) (.+)/,m=>['playon',m[1],m[2]]],
+  [/^play (.+?) video (?:of|by|from) (.+)/,m=>['playon','youtube',m[2]+' '+m[1]]],
+  [/^play (.+?) (?:on|in) (spotify|youtube|youtube music)$/,m=>['playon',m[2],m[1]]],
+  [/^(spotify|youtube) (?:pe|par) (.+?) (?:chalao|bajao|play karo)/,m=>['playon',m[1],m[2]]],
+  [/^(?:play|chalao|bajao) (?!song$|music$|gaana$)(.+)/,m=>['playon','youtube',m[1]]],
   [/^(?:open )?(.+?) (?:and|aur) search (?:for )?(.+)/,m=>['appsearch',m[1].replace(/ (kholo|open karo)$/,''),m[2].replace(/ karo$/,'')]],
   [/^(.+?) (?:kholo|open karo) (?:aur )?(.+?) search karo$/,m=>['appsearch',m[1],m[2]]],
   [/^(?:tap|click)(?: on)? (.+)|^(.+?) par (?:tap|click) karo$/,m=>['tap',m[1]||m[2]]],
@@ -34,7 +42,7 @@ export function phoneCommand(raw){
   }
   return null;
 }
-const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Allowed commands: "open APP and search X", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
+const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Allowed commands: "open APP and search X", "play X on spotify", "play X on youtube", "send message TEXT to NAME", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
 const chat=[];let waiting;
 export function askAI(text,done){
   if(!window.JarvisNative||!JarvisNative.hasKey?.()||get('jarvis_kill',false))return false;
