@@ -2,14 +2,30 @@ const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch{retur
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const tog=(w,s)=>['toggle',/wi-?fi/.test(w)?'wifi':/data|net/.test(w)?'data':/flight|airplane/.test(w)?'flight':w,/^(on|chalu)/.test(s)?'on':'off'];
 const NAMES='wi-?fi|mobile data|data|internet|net|bluetooth|hotspot|flight mode|airplane mode|location';
+const K='(?: (?:kro|karo|kar do|krdo|kardo|do))?';
+const rx=s=>new RegExp(s.replace(/K/g,K));
 const rules=[
+  [/^(?:type |send |write )?(?:a )?message (?:on|in) whatsapp to (.+?) (?:that|saying|ki) (.+)/,m=>['wasend',m[1],m[2]]],
+  [/^(?:type |send |write )?(?:a )?(?:whatsapp )?message to (.+?)(?: on whatsapp)? (?:that|saying|ki) (.+)/,m=>['wasend',m[1],m[2]]],
+  [/^whatsapp (.+?) (?:that|saying|ki) (.+)/,m=>['wasend',m[1],m[2]]],
+  [/^search (?:for )?(.+) (?:on|in) (instagram|youtube|spotify|amazon|flipkart|facebook|twitter|google|maps|play store|chrome)$/,m=>['appsearch',m[2],m[1]]],
+  [/^(instagram|youtube|spotify|amazon|flipkart|facebook) (?:pe|par) (.+?) search(?: (?:kro|karo))?$/,m=>['appsearch',m[1],m[2]]],
+  [/^(?:open )?(.+?) (?:in|from|inside) (?:the )?settings?$/,m=>['page',m[1]]],
+  [/^settings? (?:mei|mein|me) (.+?) (?:open|kholo)/,m=>['page',m[1]]],
+  [/^(?:open )?settings?$/,()=>['page','main']],
+  [/^(?:open )?(.+?) settings?$/,m=>['page',m[1]]],
+  [/^connect (?:the |my )?(?:phone )?to (?:the )?(?:wi-?fi (?:of )?)?(.+?)(?: wi-?fi)?$/,m=>['wificonnect',m[1].replace(/'s$/,'')]],
+  [rx('^(?:go )?back(?: jao)?K$|^(?:peeche|piche) (?:jao|chalo)$'),()=>['global','back']],
+  [rx('^(?:close|band)(?: this| the| ye| yeh)? app(?:lication)?K$|^(?:this |the |ye )?app (?:close|band)K$'),()=>['close']],
+  [rx('^(?:phone )?(mute|mite|silent|unmute)K$|^(mute|silent|unmute) (?:the |my )?phone$'),m=>['ringer',(m[1]||m[2])==='unmute'?'unmute':'mute']],
+  [rx('^(?:lock (?:the |my )?(?:phone|screen)|(?:phone|screen) lockK)$'),()=>['global','lock']],
+  [/timer.*?(\d+)\s*(hour|ghant|minute|min|second|sec)|(\d+)\s*(hour|ghant|minute|min|second|sec)\w*.*?timer/,m=>{const u=m[2]||m[4];return ['timer',(m[1]||m[3])*(/hour|ghant/.test(u)?3600:/sec/.test(u)?1:60)];}],
   [/(latest|newest|nayi|oldest|purani) video/,(m,q)=>{const who=q.replace(/\b(open|youtube|search|play|chalao|latest|newest|nayi|oldest|purani|video|of|and|aur|ka|ki|on|par|pe|from|the|karo)\b/g,' ').replace(/\s+/g,' ').trim();return who?['yt',/oldest|purani/.test(m[1])?'oldest':'latest',who]:null;}],
   [/(instagram|youtube).*(reels?|shorts)|^(?:open )?(reels|shorts)/,m=>['reels',m[1]==='youtube'||m[3]==='shorts'?'youtube':'instagram']],
   [/^(?:slide|swipe|scroll) (up|down|left|right)/,m=>['swipe',m[1]]],
   [/^(next|previous|agla|pichla) (?:reel|short|video)/,m=>['swipe',/next|agla/.test(m[1])?'up':'down']],
   [new RegExp(`^(?:turn |switch )?(on|off) (?:the )?(${NAMES})$`),m=>tog(m[2],m[1])],
   [new RegExp(`^(${NAMES}) (on|off|chalu|band)(?: karo| kar do)?$`),m=>tog(m[1],m[2])],
-  [/^(?:open )?(wifi|bluetooth|display|sound|battery|location|app|data|hotspot|storage|security|date|language)s? settings?|^(?:open )?settings?$/,m=>['page',m[1]||'main']],
   [/^(?:set )?volume (?:to )?(\d+)/,m=>['volumeset',m[1]]],
   [/^(?:volume|awaaz) (badhao|kam karo)/,m=>['volume',m[1]==='badhao'?'up':'down']],
   [/^brightness (up|down|badhao|kam karo)/,m=>['brightstep',/up|badhao/.test(m[1])?'up':'down']],
@@ -55,7 +71,7 @@ export function phoneCommand(raw){
   }
   return null;
 }
-const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Fix speech and spelling mistakes. Allowed commands: "play latest video of CHANNEL", "open instagram reels", "swipe up", "wifi on", "data off", "display settings", "volume 40", "brightness up", "open APP and search X", "play X on spotify", "play X on youtube", "send message TEXT to NAME", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
+const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Fix speech and spelling mistakes. Allowed commands: "go back", "close app", "mute", "unmute", "lock phone", "connect phone to wifi of NAME", "NAME settings", "play latest video of CHANNEL", "open instagram reels", "swipe up", "wifi on", "data off", "display settings", "volume 40", "brightness up", "open APP and search X", "play X on spotify", "play X on youtube", "send message TEXT to NAME", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
 const chat=[];let waiting;
 export function askAI(text,done){
   if(!window.JarvisNative||!JarvisNative.hasKey?.()||get('jarvis_kill',false))return false;

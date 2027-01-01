@@ -34,7 +34,7 @@ class ControlService : AccessibilityService() {
   }
   fun swipe(dir: String) {
     val m = resources.displayMetrics
-    val x = m.widthPixels / 2f; val y = m.heightPixels / 2f; val dx = m.widthPixels * .35f; val dy = m.heightPixels * .25f
+    val x = m.widthPixels / 2f; val y = m.heightPixels * .45f; val dx = m.widthPixels * .35f; val dy = m.heightPixels * .25f
     val path = android.graphics.Path()
     when (dir) {
       "up" -> { path.moveTo(x, y + dy); path.lineTo(x, y - dy) }
@@ -66,6 +66,32 @@ class ControlService : AccessibilityService() {
       android.widget.Toast.makeText(this, if (done) "Toggle check kar lijiye" else "Tile nahi mili, aap dabaiye", android.widget.Toast.LENGTH_LONG).show()
       if (done) h.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK); performGlobalAction(GLOBAL_ACTION_BACK) }, 900)
     }, 1200)
+  }
+  private fun later(ms: Long, run: () -> Unit) = android.os.Handler(mainLooper).postDelayed({ run() }, ms)
+  // bottom tab such as Reels or Shorts: the lowest exact match on screen
+  fun tapTab(word: String, tries: Int) {
+    var best: Node? = null; var low = -1
+    fun walk(n: Node?) {
+      if (n == null) return
+      if (n.isVisibleToUser && (n.text?.toString().equals(word, true) || n.contentDescription?.toString().equals(word, true))) {
+        val r = android.graphics.Rect(); n.getBoundsInScreen(r); if (r.top > low) { low = r.top; best = n }
+      }
+      for (i in 0 until n.childCount) walk(n.getChild(i))
+    }
+    walk(rootInActiveWindow)
+    if (!press(best) && tries > 0) later(1500) { tapTab(word, tries - 1) }
+  }
+  // scrolls down a list until the name is found, then taps it
+  fun seek(word: String, tries: Int) {
+    if (tapText(word)) return
+    if (tries <= 0) { android.widget.Toast.makeText(this, "$word nahi mila", android.widget.Toast.LENGTH_LONG).show(); return }
+    rootInActiveWindow?.let { r -> find(r) { it.isScrollable } }?.performAction(Node.ACTION_SCROLL_FORWARD)
+    later(900) { seek(word, tries - 1) }
+  }
+  fun closeApp() {
+    performGlobalAction(GLOBAL_ACTION_RECENTS)
+    later(1200) { swipe("up") }
+    later(2000) { performGlobalAction(GLOBAL_ACTION_HOME) }
   }
   fun playSpotify() {
     val r = rootInActiveWindow ?: return

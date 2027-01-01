@@ -138,18 +138,44 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
         }
       }
       "yt" -> { youtube(arg, extra); "$extra ki video dhoondh raha hoon." }
-      "reels" -> open(Intent(Intent.ACTION_VIEW, Uri.parse(if (arg == "youtube") "https://www.youtube.com/shorts" else "https://www.instagram.com/reels/")), "Reels khol raha hoon.")
+      "reels" -> {
+        val yt = arg == "youtube"
+        val start = app.packageManager.getLaunchIntentForPackage(if (yt) "com.google.android.youtube" else "com.instagram.android") ?: return "App installed nahi hai."
+        open(start, "")
+        main.postDelayed({ ControlService.live?.tapTab(if (yt) "Shorts" else "Reels", 3) }, 3000)
+        if (ControlService.live == null) "App khol di. Reels tab ke liye Accessibility on kijiye." else if (yt) "Shorts khol raha hoon." else "Reels khol raha hoon."
+      }
+      "wificonnect" -> {
+        open(Intent(Settings.ACTION_WIFI_SETTINGS), "")
+        main.postDelayed({ ControlService.live?.seek(arg, 4) }, 2500)
+        "$arg wifi dhoondh raha hoon. Password maange to aap daaliye."
+      }
+      "close" -> ControlService.live?.let { it.closeApp(); "App band kar raha hoon." } ?: "Accessibility mein JARVIS on kijiye."
+      "ringer" -> {
+        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (!nm.isNotificationPolicyAccessGranted) return open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), "JARVIS ko Do Not Disturb access dijiye, phir dobara boliye.")
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val mute = arg == "mute"
+        am.ringerMode = if (mute) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
+        if (mute) "Phone mute kar diya." else "Phone unmute kar diya."
+      }
       "swipe" -> ControlService.live?.let { it.swipe(arg); "" } ?: "Accessibility mein JARVIS on kijiye."
       "toggle" -> {
         val names = when (arg) { "wifi" -> listOf("Wi-Fi", "Wifi"); "data" -> listOf("Mobile data"); "bluetooth" -> listOf("Bluetooth")
           "hotspot" -> listOf("hotspot"); "flight" -> listOf("Flight mode", "Airplane"); "location" -> listOf("Location"); else -> listOf(arg) }
         ControlService.live?.let { it.toggle(names, extra == "on"); "$arg $extra karne ki koshish kar raha hoon." } ?: "Accessibility mein JARVIS on kijiye."
       }
-      "page" -> open(Intent(mapOf("wifi" to Settings.ACTION_WIFI_SETTINGS, "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS, "display" to Settings.ACTION_DISPLAY_SETTINGS,
-        "sound" to Settings.ACTION_SOUND_SETTINGS, "battery" to Intent.ACTION_POWER_USAGE_SUMMARY, "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
-        "app" to Settings.ACTION_APPLICATION_SETTINGS, "data" to Settings.ACTION_DATA_ROAMING_SETTINGS, "hotspot" to Settings.ACTION_WIRELESS_SETTINGS,
-        "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS, "security" to Settings.ACTION_SECURITY_SETTINGS, "date" to Settings.ACTION_DATE_SETTINGS,
-        "language" to Settings.ACTION_LOCALE_SETTINGS)[arg] ?: Settings.ACTION_SETTINGS), "Settings khol raha hoon.")
+      "page" -> {
+        val known = mapOf("main" to Settings.ACTION_SETTINGS, "wifi" to Settings.ACTION_WIFI_SETTINGS, "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
+          "display" to Settings.ACTION_DISPLAY_SETTINGS, "sound" to Settings.ACTION_SOUND_SETTINGS, "battery" to Intent.ACTION_POWER_USAGE_SUMMARY,
+          "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS, "apps" to Settings.ACTION_APPLICATION_SETTINGS, "accessibility" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
+          "connections" to Settings.ACTION_WIRELESS_SETTINGS, "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS, "security" to Settings.ACTION_SECURITY_SETTINGS,
+          "language" to Settings.ACTION_LOCALE_SETTINGS)
+        val hit = known[arg]
+        if (hit == null) main.postDelayed({ ControlService.live?.seek(arg, 6) }, 2000)
+        open(Intent(hit ?: Settings.ACTION_SETTINGS), "$arg settings khol raha hoon.")
+      }
       "volumeset" -> {
         val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.setStreamVolume(AudioManager.STREAM_MUSIC, arg.toInt().coerceIn(0, 100) * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 100, AudioManager.FLAG_SHOW_UI); "Volume $arg percent."
@@ -180,7 +206,7 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
         }
       }
       "youtube" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q")), "YouTube par $arg search kar raha hoon.")
-      "google" -> open(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, arg), "$arg search kar raha hoon.")
+      "google" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$q")), "$arg search kar raha hoon.")
       "maps" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q")), "$arg ka rasta khol raha hoon.")
       "app" -> {
         val pm = app.packageManager
@@ -201,8 +227,8 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
         if (n.length == 10) n = "91$n"
         open(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n?text=${Uri.encode(extra)}")), "WhatsApp draft ready hai.")
       }
-      "alarm" -> open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, arg.toInt()).putExtra(AlarmClock.EXTRA_MINUTES, extra.toInt()), "Alarm set karne ke liye clock khol raha hoon.")
-      "timer" -> open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, arg.toInt()).putExtra(AlarmClock.EXTRA_SKIP_UI, false), "Timer laga raha hoon.")
+      "alarm" -> open(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, arg.toInt()).putExtra(AlarmClock.EXTRA_MINUTES, extra.toInt()).putExtra(AlarmClock.EXTRA_SKIP_UI, true), "Alarm set karne ke liye clock khol raha hoon.")
+      "timer" -> open(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, arg.toInt()).putExtra(AlarmClock.EXTRA_SKIP_UI, true), "Timer laga diya.")
       "torch" -> try {
         val cm = app.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }

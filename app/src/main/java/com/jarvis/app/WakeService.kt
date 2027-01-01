@@ -42,7 +42,7 @@ class WakeService : Service(), RecognitionListener {
     val b = Bridge(this) { code -> main.post {
       if (code.contains("nativeSpoken")) { val next = afterSpeech; afterSpeech = null; next?.invoke() } else w.evaluateJavascript(code, null)
     } }
-    b.onDone = { reply -> orb?.label = reply; val again = b.follow; b.follow = false; say(reply) { if (again) hear() else dismiss() } }
+    b.onDone = { reply -> orb?.label = reply; val again = b.follow; b.follow = false; say(reply) { if (again) { if (orb == null) show(); hear() } else dismiss() } }
     w.addJavascriptInterface(b, "JarvisNative")
     w.loadUrl("https://appassets.androidplatform.net/assets/web/brain.html")
     web = w; bridge = b
@@ -54,16 +54,18 @@ class WakeService : Service(), RecognitionListener {
   }
   private fun show() {
     val d = resources.displayMetrics.density
-    val lp = WindowManager.LayoutParams((300 * d).toInt(), (270 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+    val lp = WindowManager.LayoutParams((210 * d).toInt(), (210 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
     lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
     val o = Orb(this); o.setOnClickListener { dismiss() }
     getSystemService(WindowManager::class.java).addView(o, lp); orb = o
   }
+  // the orb must leave the screen so that taps and swipes reach the app below
+  private fun hide() { orb?.let { getSystemService(WindowManager::class.java).removeView(it) }; orb = null }
   private fun dismiss() {
     main.removeCallbacks(close); afterSpeech = null
     ears?.destroy(); ears = null
-    orb?.let { getSystemService(WindowManager::class.java).removeView(it) }; orb = null
+    hide()
     resumeLater()
   }
   private fun hear() {
@@ -75,7 +77,8 @@ class WakeService : Service(), RecognitionListener {
         override fun onResults(b: Bundle) {
           val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return dismiss()
           orb?.label = t
-          web?.evaluateJavascript("window.run&&run(${JSONObject.quote(t)})", null)
+          main.removeCallbacks(close); main.postDelayed(close, 45000)
+          main.postDelayed({ hide(); main.postDelayed({ web?.evaluateJavascript("window.run&&run(${JSONObject.quote(t)})", null) }, 350) }, 500)
         }
         override fun onError(e: Int) = dismiss()
         override fun onRmsChanged(v: Float) { orb?.level = v }
