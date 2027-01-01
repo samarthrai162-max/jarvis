@@ -32,6 +32,46 @@ class ControlService : AccessibilityService() {
     while (!n.isClickable) n = n.parent ?: return
     n.performAction(Node.ACTION_CLICK)
   }
+  fun swipe(dir: String) {
+    val m = resources.displayMetrics
+    val x = m.widthPixels / 2f; val y = m.heightPixels / 2f; val dx = m.widthPixels * .35f; val dy = m.heightPixels * .25f
+    val path = android.graphics.Path()
+    when (dir) {
+      "up" -> { path.moveTo(x, y + dy); path.lineTo(x, y - dy) }
+      "down" -> { path.moveTo(x, y - dy); path.lineTo(x, y + dy) }
+      "left" -> { path.moveTo(x + dx, y); path.lineTo(x - dx, y) }
+      else -> { path.moveTo(x - dx, y); path.lineTo(x + dx, y) }
+    }
+    dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
+      .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 250)).build(), null, null)
+  }
+  private fun label(n: Node) = "${n.text ?: ""} ${n.contentDescription ?: ""}"
+  private fun press(node: Node?): Boolean {
+    var n = node ?: return false
+    while (!n.isClickable) n = n.parent ?: return false
+    return n.performAction(Node.ACTION_CLICK)
+  }
+  fun tapText(word: String) = press(rootInActiveWindow?.let { r -> find(r) { it.isVisibleToUser && label(it).contains(word, true) } })
+  // quick settings tile: press only if its state differs from what was asked
+  fun toggle(names: List<String>, on: Boolean) {
+    performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+    val h = android.os.Handler(mainLooper)
+    h.postDelayed({
+      val tile = rootInActiveWindow?.let { r -> find(r) { n -> n.isVisibleToUser && names.any { label(n).contains(it, true) } } }
+      var state = tile
+      while (state != null && !state.isCheckable) state = state.parent
+      val words = tile?.let { label(it).lowercase() } ?: ""
+      val isOn = state?.isChecked ?: Regex("\\bon\\b").containsMatchIn(words)
+      val done = tile != null && (isOn == on || press(tile))
+      android.widget.Toast.makeText(this, if (done) "Toggle check kar lijiye" else "Tile nahi mili, aap dabaiye", android.widget.Toast.LENGTH_LONG).show()
+      if (done) h.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK); performGlobalAction(GLOBAL_ACTION_BACK) }, 900)
+    }, 1200)
+  }
+  fun playSpotify() {
+    val r = rootInActiveWindow ?: return
+    if (r.packageName?.toString() != "com.spotify.music") return
+    if (!tapText("shuffle play")) press(find(r) { it.isVisibleToUser && (label(it).contains("Song •", true) || label(it).contains("Playlist •", true)) })
+  }
   fun ui(action: String, arg: String): String {
     val root = rootInActiveWindow ?: return "Screen padh nahi paaya."
     if (money.containsMatchIn(root.packageName?.toString() ?: "")) return "Banking aur payment apps ko main nahi chhoota."

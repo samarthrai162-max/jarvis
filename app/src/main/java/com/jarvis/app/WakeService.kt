@@ -42,7 +42,7 @@ class WakeService : Service(), RecognitionListener {
     val b = Bridge(this) { code -> main.post {
       if (code.contains("nativeSpoken")) { val next = afterSpeech; afterSpeech = null; next?.invoke() } else w.evaluateJavascript(code, null)
     } }
-    b.onDone = { reply -> orb?.label = reply; say(reply) { dismiss() } }
+    b.onDone = { reply -> orb?.label = reply; val again = b.follow; b.follow = false; say(reply) { if (again) hear() else dismiss() } }
     w.addJavascriptInterface(b, "JarvisNative")
     w.loadUrl("https://appassets.androidplatform.net/assets/web/brain.html")
     web = w; bridge = b
@@ -54,9 +54,9 @@ class WakeService : Service(), RecognitionListener {
   }
   private fun show() {
     val d = resources.displayMetrics.density
-    val lp = WindowManager.LayoutParams((180 * d).toInt(), (195 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+    val lp = WindowManager.LayoutParams((300 * d).toInt(), (270 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
-    lp.gravity = Gravity.BOTTOM or Gravity.END
+    lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
     val o = Orb(this); o.setOnClickListener { dismiss() }
     getSystemService(WindowManager::class.java).addView(o, lp); orb = o
   }
@@ -116,7 +116,7 @@ class WakeService : Service(), RecognitionListener {
     if (mic == null || json?.contains("jarvis") != true) return
     if (orb != null) return
     pause(); show()
-    say("Haan boliye, main sun raha hoon") { hear() }
+    say("Haan boliye") { hear() }
   }
   override fun onResult(h: String?) = heard(h)
   override fun onPartialResult(h: String?) = heard(h)

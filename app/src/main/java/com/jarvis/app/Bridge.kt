@@ -25,6 +25,8 @@ import java.util.Locale
 class Bridge(private val app: Context, private val js: (String) -> Unit) {
   private val main = Handler(Looper.getMainLooper())
   var onDone: ((String) -> Unit)? = null
+  var follow = false
+  @JavascriptInterface fun more() { follow = true }
   @JavascriptInterface fun done(text: String) { main.post { onDone?.invoke(text) } }
   private fun confirm(title: String, body: String, yes: String, run: () -> Unit) = main.post {
     val d = AlertDialog.Builder(android.view.ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_Dialog_Alert))
@@ -125,16 +127,36 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
         if (ControlService.live == null) "Confirm kijiye. Accessibility off hai, isliye Send aapko dabana hoga." else "Screen par confirm kijiye, phir bhej dunga."
       }
       "playon" -> {
-        if (arg.contains("youtube", true)) {
-          open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(extra)}")), "")
-          main.postDelayed({ ControlService.live?.playFirst() }, 4500)
-          if (ControlService.live == null) "$extra search kar diya. Apne aap chalane ke liye Accessibility on kijiye." else "YouTube par $extra chala raha hoon."
-        } else {
-          val pm = app.packageManager
-          val pkg = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .firstOrNull { it.loadLabel(pm).toString().contains(arg, true) }?.activityInfo?.packageName ?: return "$arg app nahi mili."
-          open(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(pkg).putExtra(SearchManager.QUERY, extra), "$arg par $extra chala raha hoon.")
+        if (arg.contains("youtube", true)) { youtube("play", extra); "YouTube par $extra dhoondh kar chala raha hoon." }
+        else {
+          open(Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:${Uri.encode(extra)}")), "")
+          main.postDelayed({ ControlService.live?.playSpotify() }, 4000)
+          main.postDelayed({
+            if (!(app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive) speak("Spotify ne gaana start nahi kiya. Play aap dabaiye.", "hi-IN", 0.9f, 1f)
+          }, 8000)
+          "Spotify par $extra chalane ki koshish kar raha hoon."
         }
+      }
+      "yt" -> { youtube(arg, extra); "$extra ki video dhoondh raha hoon." }
+      "reels" -> open(Intent(Intent.ACTION_VIEW, Uri.parse(if (arg == "youtube") "https://www.youtube.com/shorts" else "https://www.instagram.com/reels/")), "Reels khol raha hoon.")
+      "swipe" -> ControlService.live?.let { it.swipe(arg); "" } ?: "Accessibility mein JARVIS on kijiye."
+      "toggle" -> {
+        val names = when (arg) { "wifi" -> listOf("Wi-Fi", "Wifi"); "data" -> listOf("Mobile data"); "bluetooth" -> listOf("Bluetooth")
+          "hotspot" -> listOf("hotspot"); "flight" -> listOf("Flight mode", "Airplane"); "location" -> listOf("Location"); else -> listOf(arg) }
+        ControlService.live?.let { it.toggle(names, extra == "on"); "$arg $extra karne ki koshish kar raha hoon." } ?: "Accessibility mein JARVIS on kijiye."
+      }
+      "page" -> open(Intent(mapOf("wifi" to Settings.ACTION_WIFI_SETTINGS, "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS, "display" to Settings.ACTION_DISPLAY_SETTINGS,
+        "sound" to Settings.ACTION_SOUND_SETTINGS, "battery" to Intent.ACTION_POWER_USAGE_SUMMARY, "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+        "app" to Settings.ACTION_APPLICATION_SETTINGS, "data" to Settings.ACTION_DATA_ROAMING_SETTINGS, "hotspot" to Settings.ACTION_WIRELESS_SETTINGS,
+        "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS, "security" to Settings.ACTION_SECURITY_SETTINGS, "date" to Settings.ACTION_DATE_SETTINGS,
+        "language" to Settings.ACTION_LOCALE_SETTINGS)[arg] ?: Settings.ACTION_SETTINGS), "Settings khol raha hoon.")
+      "volumeset" -> {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, arg.toInt().coerceIn(0, 100) * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 100, AudioManager.FLAG_SHOW_UI); "Volume $arg percent."
+      }
+      "brightstep" -> {
+        val now = Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) * 100 / 255
+        act("brightness", (now + if (arg == "up") 25 else -25).coerceIn(1, 100).toString(), "")
       }
       "tap", "type", "scroll" -> ControlService.live?.ui(action, arg)
         ?: open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "Accessibility mein JARVIS on kijiye, phir dobara boliye.")
@@ -163,8 +185,8 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
       "app" -> {
         val pm = app.packageManager
         val all = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        val hit = all.firstOrNull { it.loadLabel(pm).toString().equals(arg, true) }
-          ?: all.firstOrNull { it.loadLabel(pm).toString().contains(arg, true) }
+        val hit = all.firstOrNull { it.loadLabel(pm).toString().replace(" ", "").equals(arg.replace(" ", ""), true) }
+          ?: all.firstOrNull { it.loadLabel(pm).toString().replace(" ", "").contains(arg.replace(" ", ""), true) }
         val start = hit?.let { pm.getLaunchIntentForPackage(it.activityInfo.packageName) }
         if (start == null) "$arg naam ki app nahi mili." else open(start, "$arg khol raha hoon.")
       }
@@ -209,5 +231,33 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
       else -> "Ye command abhi nahi aati."
     }
   }
+  private fun page(url: String): String {
+    val c = java.net.URL(url).openConnection()
+    c.connectTimeout = 10000; c.readTimeout = 15000
+    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0 Safari/537.36")
+    c.setRequestProperty("Accept-Language", "en-IN")
+    return c.getInputStream().bufferedReader().use { it.readText() }
+  }
+  private fun view(url: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "")
+  // opens a real video page so it starts playing, instead of only a search list
+  private fun youtube(mode: String, q: String) = Thread {
+    val search = "https://www.youtube.com/results?search_query=${Uri.encode(q)}"
+    try {
+      val html = page(search)
+      val video = Regex("\"videoRenderer\":\\{\"videoId\":\"([\\w-]{11})")
+      val channel = Regex("\"(?:channelId|browseId)\":\"(UC[\\w-]{22})").find(html)?.groupValues?.get(1)
+      if (mode == "latest" && channel != null) {
+        val id = Regex("<yt:videoId>([\\w-]{11})").find(page("https://www.youtube.com/feeds/videos.xml?channel_id=$channel"))!!.groupValues[1]
+        main.post { view("https://www.youtube.com/watch?v=$id") }
+      } else if (mode == "oldest" && channel != null) main.post {
+        view("https://www.youtube.com/channel/$channel/videos")
+        main.postDelayed({ ControlService.live?.tapText("Oldest") }, 4000)
+        main.postDelayed({ ControlService.live?.playFirst() }, 7000)
+      } else {
+        val id = video.find(html)!!.groupValues[1]
+        main.post { view("https://www.youtube.com/watch?v=$id") }
+      }
+    } catch (e: Exception) { main.post { view(search); speak("Seedha video nahi mili, search khol diya hai.", "hi-IN", 0.9f, 1f) } }
+  }.start()
   fun close() { ears?.destroy(); voice.shutdown() }
 }

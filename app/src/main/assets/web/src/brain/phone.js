@@ -1,6 +1,18 @@
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch{return d;}};
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+const tog=(w,s)=>['toggle',/wi-?fi/.test(w)?'wifi':/data|net/.test(w)?'data':/flight|airplane/.test(w)?'flight':w,/^(on|chalu)/.test(s)?'on':'off'];
+const NAMES='wi-?fi|mobile data|data|internet|net|bluetooth|hotspot|flight mode|airplane mode|location';
 const rules=[
+  [/(latest|newest|nayi|oldest|purani) video/,(m,q)=>{const who=q.replace(/\b(open|youtube|search|play|chalao|latest|newest|nayi|oldest|purani|video|of|and|aur|ka|ki|on|par|pe|from|the|karo)\b/g,' ').replace(/\s+/g,' ').trim();return who?['yt',/oldest|purani/.test(m[1])?'oldest':'latest',who]:null;}],
+  [/(instagram|youtube).*(reels?|shorts)|^(?:open )?(reels|shorts)/,m=>['reels',m[1]==='youtube'||m[3]==='shorts'?'youtube':'instagram']],
+  [/^(?:slide|swipe|scroll) (up|down|left|right)/,m=>['swipe',m[1]]],
+  [/^(next|previous|agla|pichla) (?:reel|short|video)/,m=>['swipe',/next|agla/.test(m[1])?'up':'down']],
+  [new RegExp(`^(?:turn |switch )?(on|off) (?:the )?(${NAMES})$`),m=>tog(m[2],m[1])],
+  [new RegExp(`^(${NAMES}) (on|off|chalu|band)(?: karo| kar do)?$`),m=>tog(m[1],m[2])],
+  [/^(?:open )?(wifi|bluetooth|display|sound|battery|location|app|data|hotspot|storage|security|date|language)s? settings?|^(?:open )?settings?$/,m=>['page',m[1]||'main']],
+  [/^(?:set )?volume (?:to )?(\d+)/,m=>['volumeset',m[1]]],
+  [/^(?:volume|awaaz) (badhao|kam karo)/,m=>['volume',m[1]==='badhao'?'up':'down']],
+  [/^brightness (up|down|badhao|kam karo)/,m=>['brightstep',/up|badhao/.test(m[1])?'up':'down']],
   [/^(?:open )?whatsapp (?:and |aur )?(?:send|bhejo)(?: a)?(?: message)? (.+) to (.+)/,m=>['wasend',m[2],m[1]]],
   [/^send(?: a)?(?: whatsapp)? message (.+) to (.+?)(?: on whatsapp)?$/,m=>['wasend',m[2],m[1]]],
   [/^(.+?) ko (?:whatsapp (?:par |pe )?)?(?:message )?(?:bhejo|send karo) (.+)/,m=>['wasend',m[1],m[2]]],
@@ -33,16 +45,17 @@ const rules=[
 ];
 export function phoneCommand(raw){
   if(!window.JarvisNative||get('jarvis_kill',false))return null;
-  const q=raw.toLowerCase().trim().replace(/[.?!।]+$/,'').replace(/^(?:utho |hey )?(?:jarvis|जार्विस)[, ]*/,'');
+  const q=raw.toLowerCase().trim().replace(/[.?!।]+$/,'').replace(/\b(yourube|you tube|youtub|utube)\b/g,'youtube').replace(/\bface book\b/g,'facebook').replace(/\binsta\b/g,'instagram').replace(/^(?:utho |hey )?(?:jarvis|जार्विस)[, ]*/,'');
   if(q==='good morning'){const t=get('jarvis_m0_tasks',[]).filter(x=>!x.done);return `Good morning. ${JarvisNative.act('battery','','')} ${t.length} mission pending hain. ${t.slice(0,3).map(x=>x.text).join(', ')}`;}
   for(const [re,make] of rules){
-    const m=q.match(re),c=m&&make(m);if(!c)continue;
+    const m=q.match(re),c=m&&make(m,q);if(!c)continue;
+    if(c[0]==='app'&&String(c[1]).split(' ').length>3&&window.JarvisNative.hasKey?.())return null;
     put('jarvis_log',[{t:Date.now(),q},...get('jarvis_log',[])].slice(0,100));
     return JarvisNative.act(c[0],String(c[1]??''),String(c[2]??''));
   }
   return null;
 }
-const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Allowed commands: "open APP and search X", "play X on spotify", "play X on youtube", "send message TEXT to NAME", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
+const SYSTEM=`You are Jarvis, a calm assistant on the user's Android phone. Reply in the user's language (Hindi, English or Hinglish), briefly. Answer ONLY as JSON {"say":string,"commands":string[]}. commands is empty unless the user asks you to act. Fix speech and spelling mistakes. Allowed commands: "play latest video of CHANNEL", "open instagram reels", "swipe up", "wifi on", "data off", "display settings", "volume 40", "brightness up", "open APP and search X", "play X on spotify", "play X on youtube", "send message TEXT to NAME", "open APP", "call NAME", "whatsapp NAME saying TEXT", "alarm H:MM", "timer for N", "torch on", "volume up", "brightness 50", "play", "next", "tap LABEL", "type TEXT", "scroll down", "home", "back". At most 3. Never pay, buy, delete or handle passwords or OTPs.`;
 const chat=[];let waiting;
 export function askAI(text,done){
   if(!window.JarvisNative||!JarvisNative.hasKey?.()||get('jarvis_kill',false))return false;
