@@ -42,7 +42,7 @@ class WakeService : Service(), RecognitionListener {
     val b = Bridge(this) { code -> main.post {
       if (code.contains("nativeSpoken")) { val next = afterSpeech; afterSpeech = null; next?.invoke() } else w.evaluateJavascript(code, null)
     } }
-    b.onDone = { reply -> orb?.label = reply; val again = b.follow; b.follow = false; say(reply) { if (again) { if (orb == null) show(); hear() } else dismiss() } }
+    b.onDone = { reply -> orb?.label = reply; val again = b.follow; b.follow = false; if (reply.startsWith("📋")) { dismiss() } else say(reply) { if (again) { if (orb == null) show(); hear() } else dismiss() } }
     w.addJavascriptInterface(b, "JarvisNative")
     w.loadUrl("https://appassets.androidplatform.net/assets/web/brain.html")
     web = w; bridge = b

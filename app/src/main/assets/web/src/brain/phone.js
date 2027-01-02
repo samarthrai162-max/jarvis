@@ -5,6 +5,10 @@ const NAMES='wi-?fi|mobile data|data|internet|net|bluetooth|hotspot|flight mode|
 const K='(?: (?:kro|karo|kar do|krdo|kardo|do))?';
 const rx=s=>new RegExp(s.replace(/K/g,K));
 const rules=[
+  [/^(dark mode|power saving|do not disturb|auto rotate|eye comfort)$/,m=>['toggle',m[1],'on']],
+  [/pdf.*(dikhao|batao|sunao|list)|(show|tell) (?:me )?(?:my )?pdfs?/,()=>['files','pdf']],
+  [/^(?!.*(?:aaj|today))(?:.*\b)?download(?:ed|s)? files?\b/,()=>['files','']],
+  [/notifications? (?:batao|dikhao)/,()=>['notifications']],
   [/(current|kaun ?sa|is) app (?:ka )?(?:naam|name)|which app/,()=>['currentapp']],
   [/^(?:open )?recent apps?(?: kholo| dikhao)?$/,()=>['global','recents']],
   [/^(.+?) (?:ki |ka )?app info(?:rmation)?(?: dikhao)?$/,m=>['appinfo',m[1]]],
@@ -93,13 +97,18 @@ const rules=[
 ];
 export function phoneCommand(raw){
   if(!window.JarvisNative||get('jarvis_kill',false))return null;
-  const q=raw.toLowerCase().trim().replace(/[.?!।]+$/,'').replace(/\b(yourube|you tube|youtub|utube)\b/g,'youtube').replace(/\bface book\b/g,'facebook').replace(/\binsta\b/g,'instagram').replace(/^(?:utho |hey )?(?:jarvis|जार्विस)[, ]*/,'');
+  const q=raw.toLowerCase().trim().replace(/[.?!।]+$/,'').replace(/\b(yourube|you tube|youtub|utube)\b/g,'youtube').replace(/\bface book\b/g,'facebook').replace(/\binsta\b/g,'instagram').replace(/\bkaa\b/g,'ka').replace(/\bdikh+a+[a-z]*o\b|\bdikhaiye\b/g,'dikhao').replace(/\bba?t+a+o\b|\bbataiye\b/g,'batao').replace(/^(?:utho |hey )?(?:jarvis|जार्विस)[, ]*/,'');
   if(q==='good morning'){const t=get('jarvis_m0_tasks',[]).filter(x=>!x.done);return `Good morning. ${JarvisNative.act('battery','','')} ${t.length} mission pending hain. ${t.slice(0,3).map(x=>x.text).join(', ')}`;}
   for(const [re,make] of rules){
     const m=q.match(re),c=m&&make(m,q);if(!c)continue;
     if(c[0]==='app'&&String(c[1]).split(' ').length>3&&window.JarvisNative.hasKey?.())return null;
     put('jarvis_log',[{t:Date.now(),q},...get('jarvis_log',[])].slice(0,100));
-    return JarvisNative.act(c[0],String(c[1]??''),String(c[2]??''));
+    // "dikhao" puts it on screen silently, "batao" says it aloud
+    const show=/\b(dikhao|show)\b/.test(q)&&!/\b(batao|tell|sunao)\b/.test(q);
+    if(show&&c[0]==='files')return JarvisNative.act('showfiles',String(c[1]),'');
+    const out=JarvisNative.act(c[0],String(c[1]??''),String(c[2]??''));
+    const info=['missed','apps','usage','device','network','connected','analyse','selfcheck','battery','notifications','currentapp'];
+    return show&&info.includes(c[0])?JarvisNative.act('show','JARVIS',String(out).replace(/\. |, /g,'\n')):out;
   }
   return null;
 }
@@ -115,7 +124,7 @@ export function askAI(text,done){
   if(waiting){done('Ek second, pichla jawab aa raha hai.');return true;}
   chat.push({role:'user',parts:[{text}]});while(chat.length>10)chat.shift();
   waiting=raw=>{waiting=null;try{
-    const d=JSON.parse(raw);if(d.error){chat.pop();window.jarvisFail=true;return done(`AI se jawab nahi mila (${d.error}). Key aur internet check kijiye.`);}
+    const d=JSON.parse(raw);if(d.error){chat.pop();window.jarvisFail=true;return done(d.error===429?'AI ki free limit abhi khatam hai. Thodi der baad try kijiye. Phone commands chalte rahenge.':`AI se jawab nahi mila (${d.error}). Key aur internet check kijiye.`);}
     const out=d.candidates[0].content.parts.map(p=>p.text||'').join(''),j=JSON.parse(out);chat.push({role:'model',parts:[{text:out}]});
     const results=(j.commands||[]).slice(0,3).map((c,i)=>{if(i)return null;return phoneCommand(String(c));}).filter(Boolean);
     (j.commands||[]).slice(1,3).forEach((c,i)=>setTimeout(()=>phoneCommand(String(c)),(i+1)*2500));

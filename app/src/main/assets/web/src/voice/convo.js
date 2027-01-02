@@ -34,7 +34,7 @@ export function initConvo({send,toast}){
   };
   const stop=()=>{live=false;rec?.abort();synth?.cancel();speaking=false;state.textContent='STANDBY';$('#talkStart').textContent='Start conversation';};
   const say=text=>{
-    if(muted||!synth)return;
+    if(muted||!synth||String(text).startsWith('📋'))return;
     lastSaid=text;speaking=true;rec?.abort();synth.cancel();
     const u=new SpeechSynthesisUtterance(text.replaceAll('J.A.R.V.I.S.','Jarvis'));
     u.lang=/[\u0900-\u097F]/.test(text)?'hi-IN':lang.value;u.pitch=+$('#talkPitch').value;u.rate=+$('#talkRate').value;

@@ -51,7 +51,7 @@ object Extras {
       "dial" -> show(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(arg)}")), "Number dial screen par hai.")
       "downloads" -> show(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS), "Downloads khol raha hoon.")
       "photos" -> show(Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).setType("image/*"), "Photos khol raha hoon.")
-      "files", "openfile" -> {
+      "files", "openfile", "filelist" -> {
         if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager())
           return show(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, me), "All files access dijiye, phir dobara boliye.")
         val today = System.currentTimeMillis() - 86400000
@@ -60,6 +60,7 @@ object Extras {
           .filter { when (arg) { "pdf" -> it.extension.equals("pdf", true); "today" -> it.lastModified() > today; else -> it.name.contains(arg, true) } }
           .sortedByDescending { it.lastModified() }
         if (found.isEmpty()) return "Koi file nahi mili."
+        if (action == "filelist") return "F:" + found.take(30).joinToString("\n") { it.name }
         if (action == "files") return "${found.size} files. " + found.take(5).joinToString { it.name }
         val file = found.first()
         val id = app.contentResolver.query(MediaStore.Files.getContentUri("external"), arrayOf("_id"), "_data=?", arrayOf(file.path), null)?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return "File open nahi ho payi."

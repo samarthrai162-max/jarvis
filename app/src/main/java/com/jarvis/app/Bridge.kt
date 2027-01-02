@@ -29,6 +29,13 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
   @JavascriptInterface fun screen(): String = ControlService.live?.screenText() ?: ""
   @JavascriptInterface fun more() { follow = true }
   @JavascriptInterface fun done(text: String) { main.post { onDone?.invoke(text) } }
+  private fun panel(title: String, fill: (AlertDialog.Builder) -> Unit) = main.post {
+    val b = AlertDialog.Builder(android.view.ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_Dialog_Alert)).setTitle(title).setNegativeButton("Close", null)
+    fill(b)
+    val d = b.create()
+    if (app !is android.app.Activity) d.window?.setType(android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+    d.show()
+  }
   private fun confirm(title: String, body: String, yes: String, run: () -> Unit) = main.post {
     val d = AlertDialog.Builder(android.view.ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_Dialog_Alert))
       .setTitle(title).setMessage(body).setNegativeButton("Cancel", null).setPositiveButton(yes) { _, _ -> run() }.create()
@@ -85,12 +92,17 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
     val key = store.getString("key", "") ?: ""
     Thread {
       val out = try {
-        val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection() as java.net.HttpURLConnection
-        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 6000; c.readTimeout = 12000
-        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
-        c.outputStream.use { it.write(body.toByteArray()) }
-        if (c.responseCode != 200) JSONObject().put("error", c.responseCode).toString()
-        else c.inputStream.bufferedReader().readText()
+        var result = ""
+        for (model in listOf("gemini-flash-latest", "gemini-flash-lite-latest")) {
+          val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
+          c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 6000; c.readTimeout = 12000
+          c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
+          c.outputStream.use { it.write(body.toByteArray()) }
+          val status = c.responseCode
+          result = if (status != 200) JSONObject().put("error", status).toString() else c.inputStream.bufferedReader().readText()
+          if (status != 429) break
+        }
+        result
       } catch (e: Exception) { JSONObject().put("error", "network").toString() }
       js("window.jarvisAI&&jarvisAI(${JSONObject.quote(out)})")
     }.start()
@@ -120,6 +132,14 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
   @JavascriptInterface fun act(action: String, arg: String, extra: String): String {
     val q = Uri.encode(arg)
     return when (action) {
+      "show" -> { panel(arg) { it.setMessage(extra) }; "📋 Screen par dikha diya." }
+      "showfiles" -> {
+        val found = Extras.run(app, "filelist", arg) { i -> open(i, "ok") == "ok" }
+        if (!found.startsWith("F:")) return found
+        val names = found.removePrefix("F:").split("\n").toTypedArray()
+        panel("Files (tap karke kholiye)") { d -> d.setItems(names) { _, i -> Extras.run(app, "openfile", names[i]) { x -> open(x, "ok") == "ok" } } }
+        "📋 Files screen par hain."
+      }
       "pick", "cut" -> {
         if (ControlService.live?.whatsappCall(action == "pick") == true) return if (action == "pick") "WhatsApp call utha li." else "WhatsApp call kaat di."
         if (!allowed(P.ANSWER_PHONE_CALLS)) return "Phone permission mein call answer allow kijiye."
