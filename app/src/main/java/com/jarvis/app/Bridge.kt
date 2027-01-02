@@ -64,26 +64,11 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
       hushNow()
       val mine = turn
       val key = prefs.getString("voicekey", "") ?: ""
-      val id = "g9fRvKN4vNRZ321eFyKM"
-      if (key.isEmpty() || text.length > 300) { phoneSpeak(text, lang, pitch, rate); return@post }
+      val said = if (prefs.getBoolean("saver", true)) Lines.short(text) else text
+      val file = Lines.file(app, said)
+      if (!file.exists() && (key.isEmpty() || said.length > 300)) { phoneSpeak(text, lang, pitch, rate); return@post }
       Thread {
-        val hash = java.security.MessageDigest.getInstance("SHA-256").digest("$id|$text".toByteArray()).joinToString("") { "%02x".format(it) }
-        val file = java.io.File(app.cacheDir, "$hash.mp3")
-        var problem = ""
-        try {
-          if (!file.exists()) {
-            val c = java.net.URL("https://api.elevenlabs.io/v1/text-to-speech/$id?output_format=mp3_44100_64").openConnection() as java.net.HttpURLConnection
-            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 5000; c.readTimeout = 10000
-            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("xi-api-key", key)
-            c.outputStream.use { it.write(JSONObject().put("text", text).put("model_id", "eleven_flash_v2_5").toString().toByteArray()) }
-            if (c.responseCode != 200) problem = "ElevenLabs error ${c.responseCode}"
-            else {
-              val part = java.io.File(app.cacheDir, "$hash.$mine.part")
-              c.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
-              part.renameTo(file)
-            }
-          }
-        } catch (e: Exception) { problem = "ElevenLabs tak internet nahi pahuncha" }
+        val problem = Lines.fetch(app, said, key)
         main.post {
           if (mine != turn) return@post
           try {
@@ -101,6 +86,20 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
         }
       }.start()
     }
+  }
+  @JavascriptInterface fun saveVoice() {
+    val key = prefs.getString("voicekey", "") ?: ""
+    fun note(t: String) { main.post { android.widget.Toast.makeText(app, t, android.widget.Toast.LENGTH_LONG).show() } }
+    if (key.isEmpty()) { note("Pehle voice key save kijiye."); return }
+    note("Voice lines save ho rahi hain...")
+    Thread {
+      var saved = 0; var problem = ""
+      for (line in Lines.all) { problem = Lines.fetch(app, line, key); if (problem.isNotEmpty()) break; saved++ }
+      note("$saved/${Lines.all.size} lines saved. $problem")
+    }.start()
+  }
+  @JavascriptInterface fun saver(): Boolean {
+    val on = !prefs.getBoolean("saver", true); prefs.edit().putBoolean("saver", on).apply(); return on
   }
   private fun hushNow() { turn++; player?.release(); player = null; voice.stop() }
 

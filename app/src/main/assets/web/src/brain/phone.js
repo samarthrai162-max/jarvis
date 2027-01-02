@@ -143,6 +143,8 @@ export function initPhoneSettings(){
     const vk=document.createElement('input');vk.type='password';vk.className='field';vk.placeholder='ElevenLabs API key';card.append(vk);
     mk('Save voice key',()=>{JarvisNative.setVoiceKey(vk.value);const on=vk.value.trim();vk.value='';say(on?'Voice key save ho gayi.':'Voice key hata di.');});
     mk('🔊 Test new voice',()=>JarvisNative.speak('Haan boliye, main sun raha hoon.','hi-IN',1,1));
+    mk('💾 Save all voice lines',()=>JarvisNative.saveVoice());
+    mk('Credit saver: ON / OFF',()=>say(JarvisNative.saver()?'Credit saver ON.':'Credit saver OFF.'));
     mk('🎙 Wake word ON',()=>say(JarvisNative.wake(true)));mk('Wake word OFF',()=>say(JarvisNative.wake(false)));
     window.jarvisWake=()=>{
       const u=new SpeechSynthesisUtterance('Ji, boliye.');
