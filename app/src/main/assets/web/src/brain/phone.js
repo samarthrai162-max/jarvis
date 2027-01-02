@@ -140,6 +140,9 @@ export function initPhoneSettings(){
     const say=t=>{const s=document.getElementById('toast');s.textContent=t;s.classList.add('show');setTimeout(()=>s.classList.remove('show'),4000);};
     const key=document.createElement('input');key.type='password';key.className='field';key.placeholder='Gemini API key';card.append(key);
     mk('Save AI key',()=>{JarvisNative.setKey(key.value);key.value='';say(JarvisNative.hasKey()?'AI brain ON.':'Key hata di.');});
+    const vk=document.createElement('input');vk.type='password';vk.className='field';vk.placeholder='ElevenLabs API key';card.append(vk);
+    mk('Save voice key',()=>{JarvisNative.setVoiceKey(vk.value);const on=vk.value.trim();vk.value='';say(on?'Voice key save ho gayi.':'Voice key hata di.');});
+    mk('🔊 Test new voice',()=>JarvisNative.speak('Haan boliye, main sun raha hoon.','hi-IN',1,1));
     mk('🎙 Wake word ON',()=>say(JarvisNative.wake(true)));mk('Wake word OFF',()=>say(JarvisNative.wake(false)));
     window.jarvisWake=()=>{
       const u=new SpeechSynthesisUtterance('Ji, boliye.');

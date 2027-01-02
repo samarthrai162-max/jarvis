@@ -1,7 +1,7 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
   namespace = "com.jarvis.app"; compileSdk = 35
-  defaultConfig { applicationId = "com.samarth.jarvis"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "8.0" }
+  defaultConfig { applicationId = "com.samarth.jarvis"; minSdk = 26; targetSdk = 35; versionCode = 9; versionName = "9.0" }
   signingConfigs { getByName("debug") { storeFile = file("jarvis.p12"); storePassword = "android"; keyAlias = "jarvis"; keyPassword = "android"; storeType = "PKCS12" } }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
   kotlinOptions { jvmTarget = "17" }

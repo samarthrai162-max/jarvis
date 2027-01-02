@@ -52,12 +52,64 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
     })
   }
 
+  private var player: android.media.MediaPlayer? = null
+  private var turn = 0
+  private val spoken = "window.nativeSpoken&&nativeSpoken()"
+  private val prefs get() = app.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
+  @JavascriptInterface fun setVoiceKey(k: String) = prefs.edit().putString("voicekey", k.trim()).apply()
+
+  // ElevenLabs voice; every sentence is saved so that it costs credits only once
   @JavascriptInterface fun speak(text: String, lang: String, pitch: Float, rate: Float) {
+    main.post {
+      hushNow()
+      val mine = turn
+      val key = prefs.getString("voicekey", "") ?: ""
+      val id = "g9fRvKN4vNRZ321eFyKM"
+      if (key.isEmpty() || text.length > 300) { phoneSpeak(text, lang, pitch, rate); return@post }
+      Thread {
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest("$id|$text".toByteArray()).joinToString("") { "%02x".format(it) }
+        val file = java.io.File(app.cacheDir, "$hash.mp3")
+        var problem = ""
+        try {
+          if (!file.exists()) {
+            val c = java.net.URL("https://api.elevenlabs.io/v1/text-to-speech/$id?output_format=mp3_44100_64").openConnection() as java.net.HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 5000; c.readTimeout = 10000
+            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("xi-api-key", key)
+            c.outputStream.use { it.write(JSONObject().put("text", text).put("model_id", "eleven_flash_v2_5").toString().toByteArray()) }
+            if (c.responseCode != 200) problem = "ElevenLabs error ${c.responseCode}"
+            else {
+              val part = java.io.File(app.cacheDir, "$hash.$mine.part")
+              c.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+              part.renameTo(file)
+            }
+          }
+        } catch (e: Exception) { problem = "ElevenLabs tak internet nahi pahuncha" }
+        main.post {
+          if (mine != turn) return@post
+          try {
+            if (problem.isNotEmpty() || !file.exists()) throw IllegalStateException(problem)
+            player = android.media.MediaPlayer().apply {
+              setDataSource(file.path)
+              setOnCompletionListener { js(spoken) }
+              prepare(); start()
+            }
+          } catch (e: Exception) {
+            file.delete()
+            if (problem.isNotEmpty()) android.widget.Toast.makeText(app, problem, android.widget.Toast.LENGTH_LONG).show()
+            phoneSpeak(text, lang, pitch, rate)
+          }
+        }
+      }.start()
+    }
+  }
+  private fun hushNow() { turn++; player?.release(); player = null; voice.stop() }
+
+  private fun phoneSpeak(text: String, lang: String, pitch: Float, rate: Float) {
     if (!ready) { js("window.nativeSpoken&&nativeSpoken()"); return }
     voice.language = Locale.forLanguageTag(lang); voice.setPitch(pitch); voice.setSpeechRate(rate)
     voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "j")
   }
-  @JavascriptInterface fun hush() { voice.stop() }
+  @JavascriptInterface fun hush() { main.post { hushNow() } }
 
   @JavascriptInterface fun listen(lang: String): Unit { main.post {
     WakeService.live?.pause()
@@ -337,5 +389,5 @@ class Bridge(private val app: Context, private val js: (String) -> Unit) {
       }
     } catch (e: Exception) { main.post { view(search); speak("Seedha video nahi mili, search khol diya hai.", "hi-IN", 0.9f, 1f) } }
   }.start()
-  fun close() { ears?.destroy(); voice.shutdown() }
+  fun close() { ears?.destroy(); hushNow(); voice.shutdown() }
 }
